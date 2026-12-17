@@ -5,6 +5,7 @@ import { ac, click, playChord, playNote } from './audio.js';
 import { input, Stabilizer } from './pitch.js';
 import { settings, recordExercise } from './store.js';
 import { $, $$, esc, toast } from './ui.js';
+import { isPro, canSolo, lockedHTML } from './unlock.js';
 
 const nn = n => noteName(n, settings.notation);
 const STRING_COLORS = ['#e4572e', '#f2c14e', '#3d8fd1', '#e3a04f', '#59c27a', '#b07cf0']; // 6ª … 1ª
@@ -25,11 +26,13 @@ export function viewSolos(view) {
     <p class="muted small">Instrumento: ${esc(INSTRUMENTS[INSTRUMENT].name)} (se cambia en Ajustes).</p>
     <p class="lead">Las notas vienen hacia ti por el mástil y se encienden en su traste cuando debes tocarlas.</p>
     <h2>Solos de ejemplo</h2>
-    <div class="list">${builtins.map(s => `<a class="item" href="#/solo/${s.id}"><span class="grow"><b>${esc(s.title)}</b><br><small class="muted">${esc(s.level)} · ${s.bpm} BPM · ${s.chords.length} compases</small></span><span class="muted">›</span></a>`).join('')}</div>
+    <div class="list">${builtins.map(s => `<a class="item" href="${canSolo(s.id) ? `#/solo/${s.id}` : '#/desbloquear'}"><span class="grow"><b>${esc(s.title)}${canSolo(s.id) ? '' : ' 🔒'}</b><br><small class="muted">${esc(s.level)} · ${s.bpm} BPM · ${s.chords.length} compases</small></span><span class="muted">›</span></a>`).join('')}</div>
     <p class="muted small">Solos compuestos para esta app, ligados a los niveles.</p>
+    ${isPro() ? '' : `<p class="small muted">${isBass() ? 'La primera línea es gratis' : 'El primer solo (Blues en La) es gratis'}; el resto es parte del desbloqueo completo.</p>`}
     <h2>Mis tablaturas</h2>
-    <div class="list">${users.length ? users.map(u => `<div class="item"><a class="grow" href="#/solo/${esc(u.id)}"><b>${esc(u.title || 'Mi tablatura')}</b><br><small class="muted">${u.bpm || 80} BPM</small></a><a class="btn sm" href="#/soloedit/${esc(u.id)}">Editar</a></div>`).join('') : '<p class="muted small">Aún no tienes tablaturas.</p>'}</div>
-    <a class="btn primary wide" href="#/soloedit/nuevo">+ Nueva tablatura</a>`;
+    ${isPro() ? '' : lockedHTML('Crear y tocar tus propias tablaturas')}
+    ${isPro() ? `<div class="list">${users.length ? users.map(u => `<div class="item"><a class="grow" href="#/solo/${esc(u.id)}"><b>${esc(u.title || 'Mi tablatura')}</b><br><small class="muted">${u.bpm || 80} BPM</small></a><a class="btn sm" href="#/soloedit/${esc(u.id)}">Editar</a></div>`).join('') : '<p class="muted small">Aún no tienes tablaturas.</p>'}</div>
+    <a class="btn primary wide" href="#/soloedit/nuevo">+ Nueva tablatura</a>` : ''}`;
 }
 
 // ---------- Editor de tablatura ----------

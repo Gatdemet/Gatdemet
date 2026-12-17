@@ -6,6 +6,7 @@ import { BUILTIN_SOLOS } from './solos.js';
 import { runChallenge, scoreChallenge, CH_GOAL, CH_BARS, keyName } from './challenge.js';
 import { isBass } from './theory.js';
 import { $, $$, esc, toast } from './ui.js';
+import { isPro, lockedHTML, FREE_PLAN_SESSIONS } from './unlock.js';
 
 const L = (id, t) => ({ k: 'lesson', id, t });
 const E = (id, t) => ({ k: 'exercise', id, t });
@@ -103,7 +104,8 @@ export function viewPlan(view) {
         <li>4 semanas, 5 sesiones por semana. Cada sesión dice qué lección, ejercicio o solo hacer.</li>
         <li>Puedes adelantarte o atrasarte: la app te muestra si vas al día.</li>
         <li>Al final, el desafío: 2 vueltas del blues (${CH_BARS} compases). Se cumple con al menos ${CH_GOAL.notes} notas, ${pct(CH_GOAL.inScale)} dentro de la escala o del acorde y la mitad de los compases empezando en una nota del acorde.</li>
-        <li>Conviene saber tus primeros acordes. Necesitas micrófono, mejor con audífonos o entrada USB.</li></ul>
+        <li>Conviene saber tus primeros acordes. Necesitas micrófono, mejor con audífonos o entrada USB.</li>
+        ${isPro() ? '' : '<li>La semana 1 es gratis. Las semanas 2 a 4 y el desafío final son parte del <a href="#/desbloquear">desbloqueo completo</a>.</li>'}</ul>
         <button class="btn primary wide b-start">Empezar hoy</button></div>`;
     $('.b-start', view).onclick = () => { s.start = today(); saveProgress(); viewPlan(view); };
     return;
@@ -119,9 +121,10 @@ export function viewPlan(view) {
     <p class="small muted">Empezaste el ${fmt(s.start)}. ${pace}</p>
     ${PLAN.weeks.map((w, wi) => `<h2>${esc(w.title)}</h2><div class="plan-week">${w.sessions.map((x, si) => {
       const n = wi * 5 + si + 1; const ok = !!s.done[n]; const cur = nx && nx.n === n;
-      return `<details class="card sess ${cur ? 'cur' : ''}" ${cur ? 'open' : ''}><summary><span class="ck ${ok ? 'on' : ''}">${ok ? '✓' : n}</span> <b>${esc(x.title)}</b>${cur ? ' <span class="tag">siguiente</span>' : ''}</summary>
-        <div class="list">${x.steps.map(stepHTML).join('')}</div>
-        ${x.final ? '' : `<button class="btn ${ok ? '' : 'primary'} b-sess" data-n="${n}">${ok ? 'Marcar como pendiente' : 'Terminé esta sesión'}</button>`}</details>`;
+      const lk = !isPro() && n > FREE_PLAN_SESSIONS;
+      return `<details class="card sess ${cur ? 'cur' : ''}" ${cur ? 'open' : ''}><summary><span class="ck ${ok ? 'on' : ''}">${ok ? '✓' : n}</span> <b>${esc(x.title)}</b>${lk ? ' 🔒' : ''}${cur ? ' <span class="tag">siguiente</span>' : ''}</summary>
+        ${lk ? lockedHTML(`La sesión ${n}`, true) : `<div class="list">${x.steps.map(stepHTML).join('')}</div>
+        ${x.final ? '' : `<button class="btn ${ok ? '' : 'primary'} b-sess" data-n="${n}">${ok ? 'Marcar como pendiente' : 'Terminé esta sesión'}</button>`}`}</details>`;
     }).join('')}</div>`).join('')}
     <p class="small muted"><button class="btn sm danger b-restart">Reiniciar el plan</button></p>`;
   $$('.b-sess', view).forEach(b => { b.onclick = () => { const n = Number(b.dataset.n); if (s.done[n]) delete s.done[n]; else s.done[n] = today(); saveProgress(); viewPlan(view); }; });

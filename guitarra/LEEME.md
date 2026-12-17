@@ -32,6 +32,11 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
   (archivo .json con progreso, ajustes y tablaturas) y "Restaurar respaldo". Recordatorio en Aprender cada 30 días.
 - "¿Ya tocas?": al inicio y en Aprender, elige un punto de partida (guitarra: niveles 0, 2, 4 o 7; bajo: 0, 3, 4 o 6)
   y salta con la prueba de ubicación.
+- Desbloqueo completo (pago único con Google Play, solo en la app Android): pantalla `#/desbloquear` con precio,
+  compra y "Restaurar compra". Gratis: niveles, herramientas, diapasón por nota con formas de la pentatónica,
+  la forma CAGED E, la semana 1 del plan y un solo 3D de muestra. De pago: modos, las demás formas CAGED, acordes
+  en la forma, comparar escalas, el resto de los solos 3D y tablaturas propias, arpegios en el diapasón del bajo y
+  las semanas 2 a 4 del plan con el desafío. Detalle en `android/GUIA_GOOGLE_PLAY.md` y `android/servidor/LEEME.md`.
 
 ## Cómo probarla en el computador
     python3 -m http.server 8765

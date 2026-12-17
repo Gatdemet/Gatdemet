@@ -15,6 +15,7 @@ import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cance
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import { viewPlan, viewChallenge, planCard } from './plan.js';
+import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, lockedHTML, FREE_CAGED } from './unlock.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
@@ -30,16 +31,22 @@ const nn = n => noteName(n, settings.notation);
 const ROUTES = {
   aprender: viewHome, inicio: viewStart, nivel: viewLevel, leccion: viewLesson, ejercicio: viewExercise, ubicacion: viewPlacement,
   diapason: viewFretboard, afinador: viewTuner, metronomo: viewMetronome, acordes: viewChords, ajustes: viewSettings,
-  plan: () => viewPlan(view), desafio: () => viewChallenge(view),
-  solos: () => viewSolos(view), solo: id => viewSolo(view, id), soloedit: id => viewSoloEdit(view, id),
+  plan: () => viewPlan(view), desafio: () => (isPro() ? viewChallenge(view) : viewLocked('El desafío final', '#/plan', '← Plan')),
+  solos: () => viewSolos(view), solo: id => (canSolo(id) ? viewSolo(view, id) : viewLocked('Este solo en 3D', '#/solos', '← Solos')),
+  soloedit: id => (isPro() ? viewSoloEdit(view, id) : viewLocked('Crear y editar tablaturas', '#/solos', '← Solos')),
+  desbloquear: () => viewUnlock(view),
 };
+
+function viewLocked(what, back, backLabel) {
+  view.innerHTML = `<a class="back" href="${back}">${backLabel}</a>${lockedHTML(what)}`;
+}
 
 function route() {
   cleanup(); cleanup = () => {};
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name === 'desbloquear' ? 'ajustes' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
@@ -501,7 +508,7 @@ const TONIC_BTNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(pc => {
 function selControls(sel, prefix) {
   const scaleOpts = Object.values(SCALES).map(s => `<option value="${s.id}" ${sel.scaleId === s.id ? 'selected' : ''}>${s.name}</option>`).join('');
   return `
-    <div class="seg ${prefix}-by"><button data-by="nota" class="${sel.by === 'nota' ? 'on' : ''}">Por nota</button><button data-by="modo" class="${sel.by === 'modo' ? 'on' : ''}">Por modo y nota</button></div>
+    <div class="seg ${prefix}-by"><button data-by="nota" class="${sel.by === 'nota' ? 'on' : ''}">Por nota</button><button data-by="modo" class="${sel.by === 'modo' ? 'on' : ''}">Por modo y nota${isPro() ? '' : ' 🔒'}</button></div>
     <div class="tonics ${prefix}-ton">${TONIC_BTNS.map(t => `<button data-pc="${t.pc}" class="${sel.tonicPc === t.pc ? 'on' : ''}">${t.label}</button>`).join('')}</div>
     ${sel.by === 'nota'
       ? `<label class="fld">Escala <select class="${prefix}-scale">${scaleOpts}</select></label>`
@@ -509,7 +516,7 @@ function selControls(sel, prefix) {
 }
 
 function bindSel(root, sel, prefix, redraw) {
-  root.querySelector(`.${prefix}-by`).onclick = e => { const b = e.target.closest('button'); if (!b) return; sel.by = b.dataset.by; redraw(true); };
+  root.querySelector(`.${prefix}-by`).onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.by === 'modo' && !isPro()) { location.hash = '#/desbloquear'; return; } sel.by = b.dataset.by; redraw(true); };
   root.querySelector(`.${prefix}-ton`).onclick = e => { const b = e.target.closest('button'); if (!b) return; sel.tonicPc = Number(b.dataset.pc); redraw(true); };
   const sc = root.querySelector(`.${prefix}-scale`); if (sc) sc.onchange = () => { sel.scaleId = sc.value; redraw(true); };
   const md = root.querySelector(`.${prefix}-mode`); if (md) md.onclick = e => { const b = e.target.closest('button'); if (!b) return; sel.modeIdx = Number(b.dataset.m); redraw(true); };
@@ -548,6 +555,10 @@ function viewFretboard() {
   const stopDrone = () => { clearInterval(droneTimer); droneTimer = null; stopProg(); };
 
   function draw(rebuild = false, keepScroll = false) {
+    if (!isPro()) {
+      fbState.by = 'nota'; fbState.cmpOn = false; fbState.arp.i = null; fbState.cz.key = null; fbState.cz.note = null;
+      if (fbState.caged && fbState.caged !== FREE_CAGED) fbState.caged = null;
+    }
     if (rebuild || !controls.innerHTML) buildControls();
     const r = resolveSelection(fbState);
     const isPent = r.boxRootPc != null;
@@ -577,7 +588,7 @@ function viewFretboard() {
     }
     // Acordes que caben en la forma CAGED elegida.
     czCtx = null; czList = [];
-    if (layer && fbState.caged !== 'all' && layer.bands.length) {
+    if (isPro() && layer && fbState.caged !== 'all' && layer.bands.length) {
       const full = r.notes.length === 7 ? r : resolveSelection({ by: 'nota', tonicPc: fbState.tonicPc, scaleId: fbState.scaleId === 'pent_mayor' ? 'mayor' : 'menor' });
       const chords = diatonicSet(full, settings.notation);
       const seen = new Set();
@@ -687,18 +698,18 @@ function viewFretboard() {
         <div class="seg"><button class="b-dn" title="Bajar un semitono">◀ Mover</button><button class="b-up" title="Subir un semitono">Mover ▶</button></div>
       </div>
       ${isBass() ? '' : `<div class="row wrap"><span class="small muted">CAGED</span>
-        <div class="seg cgs">${['', 'all', ...CAGED].map(c => `<button class="cgb ${(fbState.caged || '') === c ? 'on' : ''}" data-c="${c}" ${scaleQuality(r) ? '' : 'disabled'}>${c === '' ? 'No' : c === 'all' ? 'Todas' : c}</button>`).join('')}</div>
+        <div class="seg cgs">${['', 'all', ...CAGED].map(c => `<button class="cgb ${(fbState.caged || '') === c ? 'on' : ''}" data-c="${c}" ${scaleQuality(r) ? '' : 'disabled'}>${c === '' ? 'No' : c === 'all' ? 'Todas' : c}${!isPro() && c && c !== FREE_CAGED ? ' 🔒' : ''}</button>`).join('')}</div>
       </div>`}
       <div class="row wrap">
         <button class="btn b-play">▶ Escala</button>
         <button class="btn b-drone" data-pedal="toggle">${droneTimer ? '■ Detener pista' : '▶ Pista de acompañamiento'}</button>
-        <label class="chk"><input type="checkbox" class="c-cmp" ${fbState.cmpOn ? 'checked' : ''}> Comparar con otra escala</label>
+        ${isPro() ? `<label class="chk"><input type="checkbox" class="c-cmp" ${fbState.cmpOn ? 'checked' : ''}> Comparar con otra escala</label>` : '<a class="btn" href="#/desbloquear">Comparar con otra escala 🔒</a>'}
       </div>
       <div class="cmp-box" ${fbState.cmpOn ? '' : 'hidden'}>${selControls(fbState.cmp, 'b')}</div>`;
     bindSel(controls, fbState, 'a', draw);
     if (fbState.cmpOn) bindSel(controls, fbState.cmp, 'b', draw);
     controls.querySelector('.forms')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbState.form = b.dataset.k === '' ? null : Number(b.dataset.k); draw(true); });
-    controls.querySelector('.cgs')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; draw(true); });
+    controls.querySelector('.cgs')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (!isPro() && b.dataset.c && b.dataset.c !== FREE_CAGED) { location.hash = '#/desbloquear'; return; } fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; draw(true); });
     controls.querySelector('.disp').onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.display = b.dataset.d; draw(true); };
     controls.querySelector('.b-dn').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc - 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
     controls.querySelector('.b-up').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc + 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
@@ -707,10 +718,11 @@ function viewFretboard() {
       if (droneTimer) { stopDrone(); e.target.textContent = '▶ Pista de acompañamiento'; }
       else { startDrone(); e.target.textContent = '■ Detener pista'; }
     };
-    controls.querySelector('.c-cmp').onchange = e => { fbState.cmpOn = e.target.checked; draw(true); };
+    controls.querySelector('.c-cmp')?.addEventListener('change', e => { fbState.cmpOn = e.target.checked; draw(true); });
   }
   // Bajo: arpegios de los acordes de la tonalidad sobre todo el mástil.
   function renderArp(chords, full, ch) {
+    if (!isPro()) { czBox.innerHTML = `<div class="info-title">Arpegios de la tonalidad</div>${lockedHTML('Ver los arpegios de cada acorde sobre el mástil', true)}`; return; }
     if (!chords.length) { czBox.innerHTML = '<div class="info-title">Arpegios de la tonalidad</div><p class="small muted">Elige una escala mayor, menor, pentatónica o un modo para ver los arpegios de sus acordes.</p>'; return; }
     const sev = fbState.arp.sev;
     const lab = c => (sev ? `${c.sevNumeral} · ${c.sevName}` : `${c.numeral} · ${c.name}`);
@@ -743,6 +755,10 @@ function viewFretboard() {
   }
 
   function renderCZ(list, selV) {
+    if (!isPro()) {
+      czBox.innerHTML = `<div class="info-title">Acordes en la forma</div>${lockedHTML('Ver los acordes de la tonalidad que caben en cada forma CAGED', true)}${fbState.caged ? '' : `<p class="small muted">Gratis: activa la forma ${FREE_CAGED} en CAGED para verla completa en el mástil.</p>`}`;
+      return;
+    }
     if (!czCtx) {
       czBox.innerHTML = `<div class="info-title">Acordes en la forma</div><p class="small muted">${scaleQuality(resolveSelection(fbState)) ? 'Elige una forma CAGED (C, A, G, E o D) para ver los acordes de la tonalidad que caben en ella.' : 'Esta escala no tiene formas CAGED.'}</p>`;
       return;
@@ -969,6 +985,7 @@ function viewSettings() {
       <p class="small">La medición de ida y vuelta toca clics y los busca en la entrada. Conecta la salida a la entrada con un cable (o al equipo USB con retorno). Si solo acercas el parlante al micrófono, el resultado es aproximado.</p>
       <div class="row wrap"><button class="btn b-lat">Medir latencia</button><span class="small lat lat-res"></span></div>
     </div>
+    <a class="card plan-card" href="#/desbloquear"><span class="grow"><b>${isPro() ? '✓ Desbloqueo completo activo' : '🔒 Desbloqueo completo'}</b><br><span class="muted small">${isPro() ? 'Ver lo que incluye o restaurar la compra' : 'Modos, 5 formas CAGED, acordes por forma, comparar escalas, solos en 3D y el plan completo'}</span></span><span class="muted">›</span></a>
     <div class="card"><h2>Progreso y respaldo</h2><p class="small">El progreso, los ajustes y tus tablaturas se guardan solo en este teléfono. Descarga un respaldo y guárdalo fuera (correo, Drive) para recuperarlo si cambias de teléfono o se borran los datos.${settings.lastBackup ? ` Último respaldo: ${esc(settings.lastBackup)}.` : ''}</p>
       <div class="row wrap"><button class="btn primary b-export">Descargar respaldo</button><label class="btn b-import">Restaurar respaldo<input type="file" class="f-import" accept=".json,application/json,text/plain" hidden></label></div>
       <p><button class="btn danger b-reset">Reiniciar progreso</button></p></div>`;
@@ -1050,5 +1067,7 @@ function onboarding() {
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (!settings.hand) settings.hand = null;
 initPedal();
+onLicense(() => route());
 route();
 onboarding();
+syncLicense();

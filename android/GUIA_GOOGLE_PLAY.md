@@ -66,18 +66,45 @@ bubblewrap install          # opcional: instala el .apk en un teléfono conectad
 
 - Ficha de la tienda: descripción, ícono 512×512, capturas de pantalla.
 - Formularios: clasificación de contenido, público objetivo, *Seguridad de los datos* y política de privacidad.
-  La app no pide cuenta ni envía datos a servidores: el progreso queda en el teléfono (dato a declarar con exactitud).
-- Producto de compra única (desbloqueo) en *Monetizar → Productos*, con su precio por país.
+  La app no pide cuenta y el progreso queda en el teléfono. Al comprar, envía el token de la compra al servidor de
+  verificación (`android/servidor/`); decláralo con exactitud en *Seguridad de los datos*.
+- Producto de compra única `desbloqueo_completo` en *Monetizar → Productos*, con su precio por país.
 
-## Lo que falta programar en la app antes de cobrar
+## Cobro dentro de la app (ya programado)
 
-- Pantalla de desbloqueo y control de qué está gratis y qué es de pago:
-  - Gratis: lo que dice la oferta probada en el panel, incluidas la semana 1 del plan y una forma CAGED.
-  - De pago: lo demás.
-- Integración con la **Digital Goods API** (consulta del producto y de compras) y la **Payment Request API** para comprar,
-  según la guía de Chrome citada arriba.
-- Restaurar la compra al reinstalar (consultando las compras del usuario en Google Play).
-- Probar micrófono y detección dentro de la app Android en teléfonos reales.
+- **Producto:** crea en Play Console un producto integrado de compra única con el ID exacto `desbloqueo_completo`.
+- **Pantalla `#/desbloquear`** (también desde Ajustes y desde cada candado):
+  - Muestra el precio que entrega Google Play, los botones "Desbloquear" y "Restaurar compra", y qué es gratis y qué es de pago.
+  - En el navegador explica que la compra se hace en la app de Android.
+- **Gratis:**
+  - Niveles, lecciones y ejercicios.
+  - Afinador, metrónomo y diccionario de acordes.
+  - Diapasón con escalas por nota y las 5 formas de la pentatónica.
+  - La forma CAGED E.
+  - Semana 1 del plan (sesiones 1 a 5).
+  - Un solo 3D de muestra: "Blues en La" en guitarra, "Raíz, quinta y octava" en bajo.
+- **De pago:**
+  - Diapasón por modo y nota.
+  - Las otras formas CAGED y la vista de todas juntas.
+  - Acordes de la tonalidad en cada forma.
+  - Comparar escalas.
+  - Arpegios sobre el diapasón en bajo.
+  - El resto de los solos 3D y las tablaturas propias.
+  - Sesiones 6 a 20 y el desafío final.
+- **Compra** (`guitarra/js/unlock.js`):
+  - La Digital Goods API lee el precio y las compras; la Payment Request API cobra, según la guía de Chrome.
+  - La compra no se consume, porque es de una sola vez.
+- **Reconocimiento obligatorio:** lo hace el servidor de `android/servidor/` (ver su `LEEME.md`). Hay que desplegarlo y
+  poner su URL en `VERIFY_URL` antes de publicar con cobro.
+- **Restaurar:**
+  - Al abrir la app se consultan las compras de la cuenta de Google Play (`listPurchases`).
+  - Si se reinstala, el desbloqueo vuelve solo.
+  - Si hubo un reembolso, vuelve al modo gratis.
+- **Pruebas antes de publicar:**
+  - Usa una cuenta de *Pruebas de licencia* de Play Console.
+  - Prueba en un teléfono real el cobro, el micrófono y la detección.
+- **Límite conocido:** en el navegador el estado del desbloqueo se guarda en el teléfono, así que alguien con conocimientos
+  técnicos podría alterarlo. En la app Android se vuelve a comprobar con Google Play cada vez que se abre.
 
 ## Comisión de Google Play
 

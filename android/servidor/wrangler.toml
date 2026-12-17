@@ -1,0 +1,10 @@
+name = "guitarra-compras"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+PACKAGE_NAME = "io.github.gatdemet.guitarra"
+PRODUCT_ID = "desbloqueo_completo"
+ALLOWED_ORIGIN = "https://gatdemet.github.io"
+
+# El secreto SERVICE_ACCOUNT_JSON se carga con: npx wrangler secret put SERVICE_ACCOUNT_JSON
