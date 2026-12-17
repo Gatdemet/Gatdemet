@@ -15,6 +15,7 @@ import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cance
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import { viewPlan, viewChallenge, planCard } from './plan.js';
+import { viewJam } from './jam.js';
 import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, lockedHTML, FREE_CAGED } from './unlock.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
@@ -34,7 +35,7 @@ const ROUTES = {
   plan: () => viewPlan(view), desafio: () => (isPro() ? viewChallenge(view) : viewLocked('El desafío final', '#/plan', '← Plan')),
   solos: () => viewSolos(view), solo: id => (canSolo(id) ? viewSolo(view, id) : viewLocked('Este solo en 3D', '#/solos', '← Solos')),
   soloedit: id => (isPro() ? viewSoloEdit(view, id) : viewLocked('Crear y editar tablaturas', '#/solos', '← Solos')),
-  desbloquear: () => viewUnlock(view),
+  desbloquear: () => viewUnlock(view), pistas: () => viewJam(view),
 };
 
 function viewLocked(what, back, backLabel) {
@@ -46,7 +47,7 @@ function route() {
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name === 'desbloquear' ? 'ajustes' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'pistas', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name === 'desbloquear' ? 'ajustes' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
@@ -59,7 +60,7 @@ let lastTouch = 0;
 document.addEventListener('pointerdown', () => { lastTouch = Date.now(); ac(); }, { passive: true });
 setInterval(() => {
   const r = location.hash.replace(/^#\/?/, '').split('/')[0];
-  const practicing = ['ejercicio', 'afinador', 'metronomo', 'diapason', 'leccion', 'solo', 'desafio'].includes(r) || input.running;
+  const practicing = ['ejercicio', 'afinador', 'metronomo', 'diapason', 'leccion', 'solo', 'desafio', 'pistas'].includes(r) || input.running;
   if (document.visibilityState === 'visible' && practicing && Date.now() - lastTouch < 120000) addPractice(0.5);
 }, 30000);
 
@@ -96,7 +97,7 @@ function viewHome() {
       <div><b>${Math.round(progress.minutes)}</b><span>minutos de práctica</span></div>
       <div><b>${streak()}</b><span>días seguidos</span></div>
     </div>
-    ${planCard()}${startCard()}${backupReminder()}
+    ${planCard()}${jamCard()}${startCard()}${backupReminder()}
     <p class="lead">${isBass() ? 'Raíz, quinta, arpegios y escalas: los patrones del bajo también se mueven por el diapasón a cualquier tonalidad.' : 'Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.'}</p>
     <div class="levels">${LV().map(l => {
       if (l.soon) return `<div class="card level soon"><div class="lv-n">${lvNum(l)}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
@@ -128,6 +129,11 @@ const START_PROFILES = {
 };
 const onlyFirstOpen = () => realLevels().slice(1).every(l => !isUnlocked(l.id));
 
+function jamCard() {
+  if (isBass()) return '';
+  return `<a class="card plan-card jam-card" href="#/pistas"><span class="grow"><b>🎶 Improvisar sobre pistas</b><br><span class="muted small">Blues, pop, balada, cadencia andaluza y más, en cualquier tonalidad. El diapasón enciende las notas del acorde que suena y la app te escucha.</span></span><span class="muted">›</span></a>`;
+}
+
 function startCard() {
   if (!onlyFirstOpen()) return '';
   return `<a class="card start-card" href="#/inicio"><span class="grow"><b>¿Ya tocas?</b><br><span class="muted small">Elige desde dónde partir y salta niveles con una prueba corta.</span></span><span class="muted">›</span></a>`;
@@ -147,8 +153,8 @@ function viewStart() {
       const btn = open ? `Ir al Nivel ${lvNum(l)}` : `Prueba para saltar al Nivel ${lvNum(l)}`;
       return `<div class="card"><b>${esc(p.t)}</b><p class="small muted">Nivel ${lvNum(l)} · ${esc(l.title)}. ${esc(p.d)}</p><a class="btn primary" href="${href}">${btn}</a></div>`;
     }).join('')}</div>
-    <div class="card"><h2>Sin pruebas, ya disponibles</h2><p class="small">El diapasón, ${isBass() ? 'los arpegios' : 'los acordes de cada forma CAGED'}, el afinador, el metrónomo y ${isBass() ? 'las líneas' : 'los solos'} en 3D están abiertos desde el primer día.</p>
-      <div class="row wrap"><a class="btn" href="#/diapason">Diapasón</a><a class="btn" href="#/acordes">${isBass() ? 'Arpegios' : 'Acordes'}</a><a class="btn" href="#/solos">${isBass() ? 'Líneas' : 'Solos'} en 3D</a></div></div>`;
+    <div class="card"><h2>Sin pruebas, ya disponibles</h2><p class="small">El diapasón, ${isBass() ? 'el diccionario de arpegios' : 'el diccionario de acordes, improvisar sobre pistas'}, el afinador y el metrónomo están abiertos desde el primer día. ${isBass() ? 'Las líneas' : 'Los solos'} en 3D y las herramientas avanzadas del diapasón son parte del <a href="#/desbloquear">desbloqueo completo</a>.</p>
+      <div class="row wrap"><a class="btn" href="#/diapason">Diapasón</a><a class="btn" href="#/acordes">${isBass() ? 'Arpegios' : 'Acordes'}</a>${isBass() ? '' : '<a class="btn" href="#/pistas">Improvisar sobre pistas</a>'}<a class="btn" href="#/solos">${isBass() ? 'Líneas' : 'Solos'} en 3D</a></div></div>`;
 }
 
 // ---------- Respaldo del progreso ----------

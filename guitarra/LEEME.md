@@ -32,6 +32,7 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
   (archivo .json con progreso, ajustes y tablaturas) y "Restaurar respaldo". Recordatorio en Aprender cada 30 días.
 - "¿Ya tocas?": al inicio y en Aprender, elige un punto de partida (guitarra: niveles 0, 2, 4 o 7; bajo: 0, 3, 4 o 6)
   y salta con la prueba de ubicación.
+- Improvisar sobre pistas (`#/pistas`, gratis, solo guitarra): 8 progresiones (blues, blues menor, pop, balada, rock en menor, cadencia andaluza, vamp dórico, ii–V–I) en cualquier tonalidad; el diapasón marca la escala y enciende en naranja las notas del acorde que suena; con "Escuchar y medir" cuenta notas, % dentro de la escala o del acorde y compases que empiezan en nota del acorde, y guarda el mejor resultado por progresión.
 - Desbloqueo completo (pago único con Google Play, solo en la app Android): pantalla `#/desbloquear` con precio,
   compra y "Restaurar compra". Gratis: niveles, herramientas, diapasón por nota con formas de la pentatónica,
   la forma CAGED E, la semana 1 del plan y un solo 3D de muestra. De pago: modos, las demás formas CAGED, acordes
