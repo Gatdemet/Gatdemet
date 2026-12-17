@@ -11,6 +11,9 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
 - Formas CAGED en el diapasón (todas o una), con su forma de pentatónica correspondiente.
 - Niveles 0 a 8: 44 lecciones con mini prueba y 40 ejercicios: detección de notas, entrenamiento auditivo
   (modos y progresiones), pistas de acompañamiento, blues de 12 compases e improvisación con notas del acorde.
+- Solos en 3D: mástil en perspectiva con las notas que avanzan hacia su traste. 4 solos originales (blues en La,
+  formas 1 y 2, Re dórico, Do mayor) y editor para pegar tablaturas propias. Velocidad, bucle por compases, sonido,
+  pista, clic, etiqueta (traste, nota o grado), forma de pentatónica y detección (puntuar o esperar la nota).
 - Pedal de control: MIDI por USB (Web MIDI) o pasapáginas Bluetooth (teclas), con asignación por aprendizaje.
 - Monitoreo en vivo (experimental) y medición de latencia de ida y vuelta.
 - Progreso, minutos de práctica y racha guardados en el teléfono.

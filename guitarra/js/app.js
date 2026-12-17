@@ -12,6 +12,7 @@ import { runExercise, runQuiz, tunerWidget, demoPattern } from './exercises.js';
 import { listInputs, input } from './pitch.js';
 import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cancelLearn, clearAction, sigLabel } from './pedal.js';
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
+import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
 } from './store.js';
@@ -25,13 +26,14 @@ const nn = n => noteName(n, settings.notation);
 const ROUTES = {
   aprender: viewHome, nivel: viewLevel, leccion: viewLesson, ejercicio: viewExercise, ubicacion: viewPlacement,
   diapason: viewFretboard, afinador: viewTuner, metronomo: viewMetronome, acordes: viewChords, ajustes: viewSettings,
+  solos: () => viewSolos(view), solo: id => viewSolo(view, id), soloedit: id => viewSoloEdit(view, id),
 };
 
 function route() {
   cleanup(); cleanup = () => {};
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
@@ -44,7 +46,7 @@ let lastTouch = 0;
 document.addEventListener('pointerdown', () => { lastTouch = Date.now(); ac(); }, { passive: true });
 setInterval(() => {
   const r = location.hash.replace(/^#\/?/, '').split('/')[0];
-  const practicing = ['ejercicio', 'afinador', 'metronomo', 'diapason', 'leccion'].includes(r) || input.running;
+  const practicing = ['ejercicio', 'afinador', 'metronomo', 'diapason', 'leccion', 'solo'].includes(r) || input.running;
   if (document.visibilityState === 'visible' && practicing && Date.now() - lastTouch < 120000) addPractice(0.5);
 }, 30000);
 
