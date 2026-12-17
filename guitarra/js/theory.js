@@ -187,13 +187,21 @@ export function openStringName(s, notation = 'ambas') {
 // ================= Segunda entrega =================
 
 // Tipos de acorde: intervalos desde la raíz.
+// iv: intervalos desde la raíz (14 = novena); lt: saltos de letra para escribir cada nota.
 export const CHORD_TYPES = {
-  mayor: { name: 'Mayor', suf: '', latSuf: '', iv: [0, 4, 7] },
-  menor: { name: 'Menor', suf: 'm', latSuf: 'm', iv: [0, 3, 7] },
-  dom7: { name: 'Séptima (7)', suf: '7', latSuf: '7', iv: [0, 4, 7, 10] },
-  m7: { name: 'Menor séptima (m7)', suf: 'm7', latSuf: 'm7', iv: [0, 3, 7, 10] },
-  maj7: { name: 'Séptima mayor (maj7)', suf: 'maj7', latSuf: 'maj7', iv: [0, 4, 7, 11] },
+  mayor: { name: 'Mayor', suf: '', latSuf: '', iv: [0, 4, 7], lt: [0, 2, 4] },
+  menor: { name: 'Menor', suf: 'm', latSuf: 'm', iv: [0, 3, 7], lt: [0, 2, 4] },
+  dom7: { name: 'Séptima (7)', suf: '7', latSuf: '7', iv: [0, 4, 7, 10], lt: [0, 2, 4, 6] },
+  m7: { name: 'Menor séptima (m7)', suf: 'm7', latSuf: 'm7', iv: [0, 3, 7, 10], lt: [0, 2, 4, 6] },
+  maj7: { name: 'Séptima mayor (maj7)', suf: 'maj7', latSuf: 'maj7', iv: [0, 4, 7, 11], lt: [0, 2, 4, 6] },
+  add9: { name: 'Novena añadida (add9)', suf: 'add9', latSuf: 'add9', iv: [0, 4, 7, 14], lt: [0, 2, 4, 1] },
+  sus2: { name: 'Suspendido 2 (sus2)', suf: 'sus2', latSuf: 'sus2', iv: [0, 2, 7], lt: [0, 1, 4] },
+  sus4: { name: 'Suspendido 4 (sus4)', suf: 'sus4', latSuf: 'sus4', iv: [0, 5, 7], lt: [0, 3, 4] },
+  pow5: { name: 'Quinta (5)', suf: '5', latSuf: '5', iv: [0, 7], lt: [0, 4] },
+  dism: { name: 'Disminuido (°)', suf: '°', latSuf: '°', iv: [0, 3, 6], lt: [0, 2, 4] },
 };
+// Nombre de cada nota del acorde según su intervalo (para el bajo de las inversiones).
+export const TONE_NAME = { 0: 'raíz', 2: '2ª', 3: '3ª menor', 4: '3ª', 5: '4ª', 6: '5ª disminuida', 7: '5ª', 10: '7ª', 11: '7ª mayor', 14: '9ª' };
 
 // Acordes abiertos del diccionario: [raíz pc, tipo, trastes, dedos]
 const OPEN_DICT = [
@@ -218,6 +226,18 @@ const OPEN_DICT = [
   [5, 'maj7', [-1, -1, 3, 2, 1, 0], [0, 0, 3, 2, 1, 0]],
   [9, 'maj7', [-1, 0, 2, 1, 2, 0], [0, 0, 2, 1, 3, 0]],
   [2, 'maj7', [-1, -1, 0, 2, 2, 2], [0, 0, 0, 1, 1, 1]],
+  [0, 'add9', [-1, 3, 2, 0, 3, 0], [0, 2, 1, 0, 3, 0]],
+  [7, 'add9', [3, 2, 0, 2, 0, 3], [2, 1, 0, 3, 0, 4]],
+  [5, 'add9', [-1, -1, 3, 2, 1, 3], [0, 0, 3, 2, 1, 4]],
+  [9, 'sus2', [-1, 0, 2, 2, 0, 0], [0, 0, 1, 2, 0, 0]],
+  [2, 'sus2', [-1, -1, 0, 2, 3, 0], [0, 0, 0, 1, 3, 0]],
+  [9, 'sus4', [-1, 0, 2, 2, 3, 0], [0, 0, 1, 2, 3, 0]],
+  [2, 'sus4', [-1, -1, 0, 2, 3, 3], [0, 0, 0, 1, 3, 4]],
+  [4, 'sus4', [0, 2, 2, 2, 0, 0], [0, 2, 3, 4, 0, 0]],
+  [7, 'sus4', [3, 3, 0, 0, 1, 3], [2, 3, 0, 0, 1, 4]],
+  [0, 'sus4', [-1, 3, 3, 0, 1, 1], [0, 3, 4, 0, 1, 1]],
+  [4, 'pow5', [0, 2, 2, -1, -1, -1], [0, 1, 1, 0, 0, 0]],
+  [9, 'pow5', [-1, 0, 2, 2, -1, -1], [0, 0, 1, 1, 0, 0]],
 ];
 
 // Cejillas móviles: desplazamientos respecto del traste de la raíz (null = no se toca).
@@ -246,7 +266,13 @@ export function chordName(rootPc, type, notation = 'ambas', spellPref = null) {
 }
 
 // Devuelve las digitaciones disponibles: abierta (si existe), forma de Mi y forma de La.
+// Los tipos sin cejilla fija (add9, sus, 5, °) usan las digitaciones generadas.
 export function chordVoicings(rootPc, type) {
+  if (!BARRE.E[type]) {
+    const open = OPEN_DICT.filter(([r, ty]) => r === mod(rootPc, 12) && ty === type).map(([, , frets, fingers]) => ({ kind: 'Abierto', frets, fingers, lo: 0, size: frets.filter(f => f >= 0).length }));
+    const keys = new Set(open.map(v => v.frets.join(',')));
+    return [...open, ...genVoicings(rootPc, type).filter(v => !keys.has(v.frets.join(',')) && !(open.length && v.open))];
+  }
   const out = [];
   for (const [r, ty, frets, fingers] of OPEN_DICT) if (r === mod(rootPc, 12) && ty === type) out.push({ kind: 'Abierto', frets, fingers });
   for (const [shape, rootString] of [['E', 0], ['A', 1]]) {
@@ -261,6 +287,7 @@ export function chordVoicings(rootPc, type) {
 export function chordSpec(rootPc, type, prefer = 'auto') {
   const v = chordVoicings(rootPc, type);
   let pick = v[0];
+  if (!BARRE.E[type]) pick = v.filter(x => x.lo <= 7).sort((a, b) => b.size - a.size || a.lo - b.lo)[0] || v[0];
   if (prefer === 'E') pick = v.find(x => x.shape === 'E');
   if (prefer === 'A') pick = v.find(x => x.shape === 'A');
   return { rootPc: mod(rootPc, 12), type, ...pick };
@@ -312,4 +339,102 @@ export function diatonicChord(keyPc, degIdx, notation = 'ambas') {
   const suf = d.type === 'menor' ? 'm' : d.type === 'dism' ? '°' : '';
   const lat = latin(n) + suf, am = letter(n) + suf;
   return { pc: pcOf(n), type: d.type, deg: d.deg, name: notation === 'latina' ? lat : notation === 'americana' ? am : `${lat} (${am})` };
+}
+
+// ---------- Digitaciones generadas ----------
+// Busca formas tocables en grupos de cuerdas vecinas (3 a 6 cuerdas): solo notas del acorde, el bajo pedido
+// en la nota más grave, a lo más 4 dedos y 4 trastes de abertura. Elige variedad a lo largo del mástil.
+export function genVoicings(rootPc, type, { bassPc = null, maxFret = 15, max = 10, sizes = [3, 4, 5, 6] } = {}) {
+  const t = CHORD_TYPES[type];
+  const root = mod(rootPc, 12), bass = bassPc == null ? root : mod(bassPc, 12);
+  const pcs = [...new Set(t.iv.map(iv => mod(root + iv, 12)))];
+  // La quinta justa se puede omitir en acordes de 4 notas (salvo que sea el bajo).
+  const fifth = mod(root + 7, 12);
+  const req = pcs.length >= 4 && bass !== fifth ? pcs.filter(p => p !== fifth) : pcs;
+  const found = new Map();
+  for (const size of sizes) {
+    for (let lo = 0; lo + size <= NS(); lo++) {
+      for (let b = 1; b <= maxFret - 3; b++) {
+        const opts = [];
+        for (let s = lo; s < lo + size; s++) {
+          const o = [];
+          if (pcs.includes(mod(OPEN_MIDI[s], 12))) o.push(0);
+          for (let f = b; f <= b + 3; f++) if (pcs.includes(mod(OPEN_MIDI[s] + f, 12))) o.push(f);
+          opts.push(o);
+        }
+        if (opts.some(o => !o.length)) continue;
+        const cur = [];
+        const rec = i => {
+          if (i === size) {
+            const fr = cur.slice();
+            const pressed = fr.filter(f => f > 0);
+            if (pressed.length > 4 || !pressed.length) return;
+            const midis = fr.map((f, k) => OPEN_MIDI[lo + k] + f);
+            const low = Math.min(...midis);
+            if (mod(low, 12) !== bass || midis.indexOf(low) !== 0) return;
+            const have = new Set(midis.map(m => mod(m, 12)));
+            if (!req.every(p => have.has(p))) return;
+            if (size <= req.length && have.size < size) return;
+            const minP = Math.min(...pressed), maxP = Math.max(...pressed);
+            if (maxP - minP > 3) return;
+            if (fr.includes(0) && maxP > 5) return; // cuerdas al aire solo cerca de la cejuela
+            const frets = Array(NS()).fill(-1);
+            fr.forEach((f, k) => { frets[lo + k] = f; });
+            const key = frets.join(',');
+            if (found.has(key)) return;
+            const opens = fr.filter(f => f === 0).length;
+            const dups = midis.length - have.size - (midis.filter(m => mod(m, 12) === root).length > 1 ? 1 : 0);
+            found.set(key, { frets, fingers: null, lo: minP, hi: maxP, size, strings: [lo, lo + size - 1], open: opens > 0,
+              score: (maxP - minP) * 0.8 + pressed.length * 0.4 + (have.size < pcs.length ? 0.6 : 0) + (size === 3 ? 0.2 : 0) + Math.max(0, dups) * 0.4 - opens * 0.15 });
+            return;
+          }
+          for (const f of opts[i]) { cur.push(f); rec(i + 1); cur.pop(); }
+        };
+        rec(0);
+      }
+    }
+  }
+  // Variedad: la mejor de cada grupo de cuerdas en cada zona del mástil.
+  const all = [...found.values()].sort((a, c) => a.score - c.score);
+  const keep = [];
+  for (const v of all) {
+    if (keep.length >= max) break;
+    const zone = v.open ? 0 : v.lo;
+    if (keep.some(k => k.strings[0] === v.strings[0] && k.size === v.size && Math.abs((k.open ? 0 : k.lo) - zone) <= 2)) continue;
+    if (keep.some(k => Math.abs((k.open ? 0 : k.lo) - zone) <= 1 && k.strings[0] === v.strings[0])) continue;
+    keep.push(v);
+  }
+  keep.sort((a, c) => (a.open ? 0 : a.lo) - (c.open ? 0 : c.lo) || c.size - a.size);
+  return keep.map(v => ({ ...v, kind: `Cuerdas ${NS() - v.strings[0]}ª a ${NS() - v.strings[1]}ª · ${v.open ? 'con cuerdas al aire' : `traste ${v.lo}`}` }));
+}
+
+// Notas escritas de un acorde a partir de su raíz escrita ({letter, acc}).
+export function chordTones(rootNote, type) {
+  const t = CHORD_TYPES[type];
+  return spellScale(rootNote, { intervals: t.iv.map(iv => iv % 12), letters: t.lt });
+}
+
+// Tríadas de la tonalidad con la raíz en una cuerda (0 = 6ª, 1 = 5ª, 2 = 4ª), ordenadas desde la cejuela.
+// abierta: raíz, quinta en la cuerda siguiente y tercera una octava arriba saltando una cuerda (R-5-3);
+// cerrada: raíz, tercera y quinta en tres cuerdas seguidas.
+export function stringTriads(keyPc, rootString, open = true) {
+  const tonic = bestTonic(keyPc, SCALES.mayor);
+  const notes = spellScale(tonic, SCALES.mayor);
+  return DIATONIC.map((d, i) => {
+    const pc = pcOf(notes[i]);
+    const third = d.type === 'mayor' ? 4 : 3, fifth = d.type === 'dism' ? 6 : 7;
+    let r = mod(pc - OPEN_MIDI[rootString], 12);
+    if (r === 0) r = 12;
+    let frets;
+    for (;;) {
+      const R = OPEN_MIDI[rootString] + r;
+      frets = Array(NS()).fill(-1);
+      const put = (s, m) => { frets[s] = m - OPEN_MIDI[s]; };
+      put(rootString, R);
+      if (open) { put(rootString + 1, R + fifth); put(rootString + 3, R + 12 + third); } else { put(rootString + 1, R + third); put(rootString + 2, R + fifth); }
+      if (frets.every(f => f >= -1) && frets.filter(f => f >= 0).length === 3) break;
+      r += 12; // alguna nota caería bajo la cejuela: se usa la octava de arriba
+    }
+    return { deg: d.deg, type: d.type, pc, note: notes[i], frets, root: r };
+  }).sort((a, b) => a.root - b.root);
 }

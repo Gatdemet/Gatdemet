@@ -290,3 +290,13 @@ div.locked .lk { font-size: 1.1rem; }
   body.s3d-on .tabs { display: none; }
   body.s3d-on { padding-bottom: 0; }
 }
+/* Acordes de la tonalidad y tríadas */
+.kchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: .4rem; margin: .5rem 0; }
+.kc { background: var(--surface2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: .45rem .3rem; font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .1rem; min-height: 52px; }
+.kc small { color: var(--muted); font-size: .72rem; }
+.kc b { font-size: 1rem; }
+.kc.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.kc.play { background: var(--accent); color: var(--accent-ink); }
+.kc.play small { color: var(--accent-ink); }
+.seg .seg-l { align-self: center; padding: 0 .6rem; font-size: .85rem; color: var(--muted); }
+.ch-mode { margin-bottom: .6rem; }

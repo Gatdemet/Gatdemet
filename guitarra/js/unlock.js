@@ -32,7 +32,8 @@ export const canSolo = id => isPro() || FREE_SOLOS.includes(id);
 // Qué incluye cada parte (se muestra en la pantalla de desbloqueo).
 export const FREE_LIST = [
   'Niveles con lecciones y ejercicios que escuchan lo que tocas (micrófono o interfaz USB)',
-  'Afinador, metrónomo y diccionario de acordes (arpegios en bajo)',
+  'Afinador, metrónomo y diccionario de acordes con add9, sus2, sus4 e inversiones (arpegios en bajo)',
+  'Acordes de la tonalidad básicos y "con color" con progresiones, y tríadas por cuerdas (guitarra)',
   'Improvisar sobre pistas (guitarra): 8 progresiones en cualquier tonalidad, con escucha, puntaje y grabación en "Mis improvisaciones"',
   'Compartir tus improvisaciones en video con el diapasón (guitarra)',
   'Diapasón con escalas por nota y las 5 formas de la pentatónica',

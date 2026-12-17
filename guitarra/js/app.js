@@ -17,6 +17,7 @@ import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import { viewPlan, viewChallenge, planCard } from './plan.js';
 import { viewJam } from './jam.js';
 import { viewImpros } from './impros.js';
+import { viewChordsTab } from './acordes.js';
 import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, viewTest, lockedHTML, FREE_CAGED } from './unlock.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
@@ -897,7 +898,6 @@ function bindChordCards(root) {
     card.querySelector('.b-arp').onclick = () => chordMidis(c).forEach((m, k) => playNote(m, ac().currentTime + k * 0.25, 0.5));
   });
 }
-const chordState = { pc: 0, type: 'mayor' };
 // Bajo: diccionario de arpegios (raíz en la cuerda Mi y en la cuerda La).
 const arpState = { pc: 0, type: 'mayor' };
 function viewArps() {
@@ -933,27 +933,7 @@ function viewArps() {
 
 function viewChords() {
   if (isBass()) return viewArps();
-  view.innerHTML = `<h1>Acordes</h1>
-    <div class="card controls">
-      <div class="tonics ch-ton">${TONIC_BTNS.map(t => `<button data-pc="${t.pc}" class="${chordState.pc === t.pc ? 'on' : ''}">${t.label}</button>`).join('')}</div>
-      <div class="seg wrap ch-type">${Object.entries(CHORD_TYPES).map(([k, t]) => `<button data-t="${k}" class="${chordState.type === k ? 'on' : ''}">${t.name}</button>`).join('')}</div>
-    </div>
-    <h2 class="ch-title"></h2>
-    <div class="voicings ch-list"></div>
-    <p class="muted small">Las cejillas usan la forma de Mi (E, raíz en la 6ª cuerda) y la forma de La (A, raíz en la 5ª). El número a la izquierda del diagrama es el traste inicial.</p>`;
-  function draw() {
-    const name = chordName(chordState.pc, chordState.type, settings.notation);
-    $('.ch-title', view).textContent = name;
-    const t = CHORD_TYPES[chordState.type];
-    const tonic = bestTonic(chordState.pc, chordState.type === 'menor' || chordState.type === 'm7' ? SCALES.menor : SCALES.mayor);
-    const notes = spellScale(tonic, { intervals: t.iv, letters: [0, 2, 4, 6] }).map(nn);
-    $('.ch-title', view).textContent = `${name} · ${notes.join(', ')}`;
-    $('.ch-list', view).innerHTML = chordVoicings(chordState.pc, chordState.type).map(v => voicingCard(v, name, v.kind)).join('');
-    bindVoicingCards($('.ch-list', view));
-  }
-  $('.ch-ton', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; chordState.pc = Number(b.dataset.pc); $$('.ch-ton button', view).forEach(x => x.classList.toggle('on', x === b)); draw(); };
-  $('.ch-type', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; chordState.type = b.dataset.t; $$('.ch-type button', view).forEach(x => x.classList.toggle('on', x === b)); draw(); };
-  draw();
+  return viewChordsTab(view, { voicingCard, bindVoicingCards, TONIC_BTNS });
 }
 
 // ---------- Pantalla: Ajustes ----------
