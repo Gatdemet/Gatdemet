@@ -34,6 +34,7 @@ export const FREE_LIST = [
   'Niveles con lecciones y ejercicios que escuchan lo que tocas (micrófono o interfaz USB)',
   'Afinador, metrónomo y diccionario de acordes (arpegios en bajo)',
   'Improvisar sobre pistas (guitarra): 8 progresiones en cualquier tonalidad, con escucha, puntaje y grabación en "Mis improvisaciones"',
+  'Compartir tus improvisaciones en video con el diapasón (guitarra)',
   'Diapasón con escalas por nota y las 5 formas de la pentatónica',
   'Una forma CAGED completa (la forma E)',
   'Semana 1 del plan "Improvisa sobre un blues en 4 semanas"',
