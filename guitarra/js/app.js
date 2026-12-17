@@ -14,6 +14,7 @@ import { listInputs, input } from './pitch.js';
 import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cancelLearn, clearAction, sigLabel } from './pedal.js';
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
+import { viewPlan, viewChallenge, planCard } from './plan.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
@@ -29,6 +30,7 @@ const nn = n => noteName(n, settings.notation);
 const ROUTES = {
   aprender: viewHome, inicio: viewStart, nivel: viewLevel, leccion: viewLesson, ejercicio: viewExercise, ubicacion: viewPlacement,
   diapason: viewFretboard, afinador: viewTuner, metronomo: viewMetronome, acordes: viewChords, ajustes: viewSettings,
+  plan: () => viewPlan(view), desafio: () => viewChallenge(view),
   solos: () => viewSolos(view), solo: id => viewSolo(view, id), soloedit: id => viewSoloEdit(view, id),
 };
 
@@ -37,7 +39,7 @@ function route() {
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
@@ -50,7 +52,7 @@ let lastTouch = 0;
 document.addEventListener('pointerdown', () => { lastTouch = Date.now(); ac(); }, { passive: true });
 setInterval(() => {
   const r = location.hash.replace(/^#\/?/, '').split('/')[0];
-  const practicing = ['ejercicio', 'afinador', 'metronomo', 'diapason', 'leccion', 'solo'].includes(r) || input.running;
+  const practicing = ['ejercicio', 'afinador', 'metronomo', 'diapason', 'leccion', 'solo', 'desafio'].includes(r) || input.running;
   if (document.visibilityState === 'visible' && practicing && Date.now() - lastTouch < 120000) addPractice(0.5);
 }, 30000);
 
@@ -87,7 +89,7 @@ function viewHome() {
       <div><b>${Math.round(progress.minutes)}</b><span>minutos de práctica</span></div>
       <div><b>${streak()}</b><span>días seguidos</span></div>
     </div>
-    ${startCard()}${backupReminder()}
+    ${planCard()}${startCard()}${backupReminder()}
     <p class="lead">${isBass() ? 'Raíz, quinta, arpegios y escalas: los patrones del bajo también se mueven por el diapasón a cualquier tonalidad.' : 'Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.'}</p>
     <div class="levels">${LV().map(l => {
       if (l.soon) return `<div class="card level soon"><div class="lv-n">${lvNum(l)}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
@@ -130,6 +132,7 @@ function viewStart() {
     <a class="back" href="#/aprender">← Niveles</a>
     <h1>¿Desde dónde partes?</h1>
     <p class="lead">Elige lo que más se parezca a lo que ya tocas. Para saltar a un nivel haces una prueba de 8 preguntas del nivel anterior (necesitas 80 %); si no la pasas, partes en ese nivel anterior.</p>
+    ${planCard()}
     <div class="start-list">${list.map(p => {
       const l = findLv(p.lv); if (!l) return '';
       const open = isUnlocked(l.id);

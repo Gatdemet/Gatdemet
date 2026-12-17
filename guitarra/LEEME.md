@@ -22,6 +22,10 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
   33 lecciones y 30 ejercicios (notas, pulso, raíz-quinta-octava, arpegios, escala mayor, blues y walking bass).
   En modo bajo, Acordes pasa a ser un diccionario de arpegios y el diapasón muestra los arpegios de la tonalidad
   en vez de las formas CAGED. Afinador, diapasón y detección se ajustan al instrumento. 2 líneas de bajo en 3D.
+- Plan "Improvisa sobre un blues en 4 semanas" (guitarra): 20 sesiones de unos 15 minutos (5 por semana) con
+  lecciones, ejercicios y solos existentes, avance según calendario y un desafío final con detección: 2 vueltas del
+  blues en La; se cumple con al menos 30 notas, 80 % dentro de la escala o del acorde y la mitad de los compases
+  empezando en nota del acorde. Al cumplirlo queda un logro que se puede compartir.
 - Pedal de control: MIDI por USB (Web MIDI) o pasapáginas Bluetooth (teclas), con asignación por aprendizaje.
 - Monitoreo en vivo (experimental) y medición de latencia de ida y vuelta.
 - Progreso, minutos de práctica y racha guardados en el teléfono, con respaldo: Ajustes → "Descargar respaldo"

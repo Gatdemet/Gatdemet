@@ -266,3 +266,11 @@ input[type=text] { background: var(--surface2); color: var(--text); border: 1px 
 .start-list .card .btn { margin-top: .4rem; }
 .backup-tip { border-left: 3px solid var(--accent, #e3a04f); }
 .ob-exp { margin-bottom: .6rem; }
+.plan-card { display: flex; gap: .8rem; align-items: center; color: var(--text); border-left: 3px solid var(--accent); }
+.plan-card .bar { margin-top: .4rem; }
+.sess summary { cursor: pointer; display: flex; gap: .5rem; align-items: center; list-style: none; }
+.sess.cur { border-color: var(--accent); }
+.sess .list { margin: .6rem 0; }
+.cert { border: 2px solid var(--accent); text-align: center; }
+.cert-t { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+.ch-live { gap: 1rem; margin: .4rem 0; }
