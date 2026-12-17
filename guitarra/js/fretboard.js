@@ -17,11 +17,13 @@ export function fbGeometry(frets) {
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /**
- * opts: { frets, hand, marks:[{s,f,label,sub,cls}], range:[f1,f2] (zona resaltada), mini }
+ * opts: { frets, hand, marks:[{s,f,label,sub,cls,ring,ringCls}], range:[f1,f2] (zona resaltada),
+ *         bands:[{from,to,cls,label}] (formas CAGED), mini }
  */
 export function fretboardSVG(opts) {
-  const { frets, hand = 'diestro', marks = [], range = null, mini = false } = opts;
-  const { width, height } = fbGeometry(frets);
+  const { frets, hand = 'diestro', marks = [], range = null, bands = null, mini = false } = opts;
+  const { width } = fbGeometry(frets);
+  const height = fbGeometry(frets).height + (bands && bands.length && !mini ? 16 : 0);
   const L = hand === 'zurdo';
   const X = x => (L ? width - x : x);
   const xc = f => (f === 0 ? W0 / 2 : W0 + (f - 0.5) * FW);
@@ -34,6 +36,17 @@ export function fretboardSVG(opts) {
     const x1 = W0 + (Math.max(0, range[0] - 1)) * FW, x2 = W0 + range[1] * FW;
     const a = Math.min(X(x1), X(x2)), b = Math.max(X(x1), X(x2));
     p.push(`<rect x="${a}" y="${TOP - 4}" width="${b - a}" height="${5 * SS + 36}" class="fb-range"/>`);
+  }
+  // formas CAGED: franjas de color con su letra abajo
+  if (bands) {
+    const bottom = TOP + 5 * SS + 28;
+    bands.forEach(b => {
+      const x1 = W0 + Math.max(0, b.from - 1) * FW, x2 = W0 + Math.min(frets, b.to) * FW;
+      if (x2 <= x1) return;
+      const a = Math.min(X(x1), X(x2)), w = Math.abs(X(x2) - X(x1));
+      p.push(`<rect x="${a + 1}" y="${TOP}" width="${w - 2}" height="${5 * SS + 28}" class="fb-band ${b.cls}"/>`);
+      if (!mini) p.push(`<rect x="${a + 1}" y="${bottom + 2}" width="${w - 2}" height="12" rx="3" class="fb-band-tag ${b.cls}"/><text x="${a + w / 2}" y="${bottom + 11.5}" class="fb-band-l">${esc(b.label)}</text>`);
+    });
   }
   // marcadores
   if (!mini) {
@@ -68,7 +81,7 @@ export function fretboardSVG(opts) {
     const r = mini ? 9 : 13;
     p.push(`<g class="fb-mark ${m.cls || 'note'}" data-s="${m.s}" data-f="${m.f}">`);
     p.push(`<circle cx="${cx}" cy="${cy}" r="${r}"/>`);
-    if (m.ring) p.push(`<circle cx="${cx}" cy="${cy}" r="${r + 3.5}" class="fb-ring"/>`);
+    if (m.ring) p.push(`<circle cx="${cx}" cy="${cy}" r="${r + 3.5}" class="fb-ring ${m.ringCls || ''}"/>`);
     if (!mini && m.label != null) {
       if (m.sub) {
         p.push(`<text x="${cx}" y="${cy + 0.5}" class="fb-l1">${esc(m.label)}</text>`);
@@ -151,20 +164,34 @@ export function mountFretboard(el, opts) {
 }
 
 // Diagrama vertical de acorde: cuerdas verticales (6ª a la izquierda en diestro), 5 trastes.
+// chord = { frets:[6], fingers:[6], name }. Si el acorde está arriba del traste 4 se indica el traste inicial.
 export function chordSVG(chord, hand = 'diestro', size = 1) {
-  const w = 130, h = 150, x0 = 22, y0 = 34, sx = 17, fy = 22;
+  const w = 140, h = 170, x0 = 30, y0 = 36, sx = 17, fy = 22;
   const L = hand === 'zurdo';
   const X = s => (L ? x0 + (5 - s) * sx : x0 + s * sx);
-  const p = [`<svg class="chord-svg" viewBox="0 0 ${w} ${h}" width="${w * size}" height="${h * size}" role="img" aria-label="Diagrama ${esc(chord.name)}">`];
-  p.push(`<rect x="${x0}" y="${y0 - 4}" width="${5 * sx}" height="4" class="cd-nut"/>`);
-  for (let f = 1; f <= 5; f++) p.push(`<line x1="${x0}" y1="${y0 + f * fy}" x2="${x0 + 5 * sx}" y2="${y0 + f * fy}" class="cd-fret"/>`);
+  const pressed = chord.frets.filter(f => f > 0);
+  const maxF = pressed.length ? Math.max(...pressed) : 0;
+  const minF = pressed.length ? Math.min(...pressed) : 1;
+  const base = maxF > 5 ? minF : 1;
+  const p = [`<svg class="chord-svg" viewBox="0 0 ${w} ${h}" width="${w * size}" height="${h * size}" role="img" aria-label="Diagrama ${esc(chord.name || '')}">`];
+  if (base === 1) p.push(`<rect x="${x0}" y="${y0 - 4}" width="${5 * sx}" height="4" class="cd-nut"/>`);
+  else p.push(`<text x="${L ? x0 + 5 * sx + 11 : x0 - 11}" y="${y0 + fy * 0.5 + 4}" class="cd-base" text-anchor="${L ? 'start' : 'end'}">${base}</text>`);
+  for (let f = 0; f <= 5; f++) p.push(`<line x1="${x0}" y1="${y0 + f * fy}" x2="${x0 + 5 * sx}" y2="${y0 + f * fy}" class="cd-fret"/>`);
   for (let s = 0; s < 6; s++) p.push(`<line x1="${X(s)}" y1="${y0}" x2="${X(s)}" y2="${y0 + 5 * fy}" class="cd-string"/>`);
+  // Cejilla: el dedo 1 pisa varias cuerdas en el mismo traste.
+  const ones = chord.frets.map((f, s) => ({ f, s })).filter(x => x.f > 0 && chord.fingers?.[x.s] === 1);
+  if (ones.length > 1 && ones.every(x => x.f === ones[0].f)) {
+    const ss = ones.map(x => x.s), a = Math.min(...ss), b = Math.max(...ss);
+    const xa = Math.min(X(a), X(b)), xb = Math.max(X(a), X(b));
+    p.push(`<rect x="${xa - 7.5}" y="${y0 + (ones[0].f - base + 0.5) * fy - 7.5}" width="${xb - xa + 15}" height="15" rx="7.5" class="cd-dot"/>`);
+  }
   chord.frets.forEach((f, s) => {
     if (f < 0) p.push(`<text x="${X(s)}" y="${y0 - 10}" class="cd-top">✕</text>`);
     else if (f === 0) p.push(`<circle cx="${X(s)}" cy="${y0 - 14}" r="4.5" class="cd-open"/>`);
     else {
-      p.push(`<circle cx="${X(s)}" cy="${y0 + (f - 0.5) * fy}" r="7.5" class="cd-dot"/>`);
-      if (chord.fingers?.[s]) p.push(`<text x="${X(s)}" y="${y0 + (f - 0.5) * fy + 3.5}" class="cd-finger">${chord.fingers[s]}</text>`);
+      const cy = y0 + (f - base + 0.5) * fy;
+      p.push(`<circle cx="${X(s)}" cy="${cy}" r="7.5" class="cd-dot"/>`);
+      if (chord.fingers?.[s]) p.push(`<text x="${X(s)}" y="${cy + 3.5}" class="cd-finger">${chord.fingers[s]}</text>`);
     }
   });
   for (let s = 0; s < 6; s++) p.push(`<text x="${X(s)}" y="${y0 + 5 * fy + 14}" class="cd-sname">${STRING_LABEL[s].replace('ª', '')}</text>`);

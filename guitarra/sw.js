@@ -1,9 +1,9 @@
 // Funcionamiento sin conexión: guarda la app en el teléfono.
-const CACHE = 'guitarra-v1';
+const CACHE = 'guitarra-v2';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/theory.js', './js/audio.js', './js/pitch.js', './js/fretboard.js',
-  './js/metronome.js', './js/content.js', './js/exercises.js', './js/store.js', './js/ui.js',
+  './js/metronome.js', './js/content.js', './js/exercises.js', './js/store.js', './js/ui.js', './js/pedal.js', './js/monitor.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-512-maskable.png',
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

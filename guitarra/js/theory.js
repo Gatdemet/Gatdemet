@@ -164,3 +164,133 @@ export function openStringName(s, notation = 'ambas') {
   const extra = s === 0 ? ' grave' : s === 5 ? ' aguda' : '';
   return `${noteName(n, notation)}${extra}, ${STRING_LABEL[s]} cuerda`;
 }
+
+// ================= Segunda entrega =================
+
+// Tipos de acorde: intervalos desde la raíz.
+export const CHORD_TYPES = {
+  mayor: { name: 'Mayor', suf: '', latSuf: '', iv: [0, 4, 7] },
+  menor: { name: 'Menor', suf: 'm', latSuf: 'm', iv: [0, 3, 7] },
+  dom7: { name: 'Séptima (7)', suf: '7', latSuf: '7', iv: [0, 4, 7, 10] },
+  m7: { name: 'Menor séptima (m7)', suf: 'm7', latSuf: 'm7', iv: [0, 3, 7, 10] },
+  maj7: { name: 'Séptima mayor (maj7)', suf: 'maj7', latSuf: 'maj7', iv: [0, 4, 7, 11] },
+};
+
+// Acordes abiertos del diccionario: [raíz pc, tipo, trastes, dedos]
+const OPEN_DICT = [
+  [0, 'mayor', [-1, 3, 2, 0, 1, 0], [0, 3, 2, 0, 1, 0]],
+  [9, 'mayor', [-1, 0, 2, 2, 2, 0], [0, 0, 1, 2, 3, 0]],
+  [7, 'mayor', [3, 2, 0, 0, 0, 3], [2, 1, 0, 0, 0, 3]],
+  [4, 'mayor', [0, 2, 2, 1, 0, 0], [0, 2, 3, 1, 0, 0]],
+  [2, 'mayor', [-1, -1, 0, 2, 3, 2], [0, 0, 0, 1, 3, 2]],
+  [9, 'menor', [-1, 0, 2, 2, 1, 0], [0, 0, 2, 3, 1, 0]],
+  [4, 'menor', [0, 2, 2, 0, 0, 0], [0, 2, 3, 0, 0, 0]],
+  [2, 'menor', [-1, -1, 0, 2, 3, 1], [0, 0, 0, 2, 3, 1]],
+  [9, 'dom7', [-1, 0, 2, 0, 2, 0], [0, 0, 2, 0, 3, 0]],
+  [2, 'dom7', [-1, -1, 0, 2, 1, 2], [0, 0, 0, 2, 1, 3]],
+  [4, 'dom7', [0, 2, 0, 1, 0, 0], [0, 2, 0, 1, 0, 0]],
+  [7, 'dom7', [3, 2, 0, 0, 0, 1], [3, 2, 0, 0, 0, 1]],
+  [0, 'dom7', [-1, 3, 2, 3, 1, 0], [0, 3, 2, 4, 1, 0]],
+  [11, 'dom7', [-1, 2, 1, 2, 0, 2], [0, 2, 1, 3, 0, 4]],
+  [9, 'm7', [-1, 0, 2, 0, 1, 0], [0, 0, 2, 0, 1, 0]],
+  [4, 'm7', [0, 2, 2, 0, 3, 0], [0, 1, 2, 0, 3, 0]],
+  [2, 'm7', [-1, -1, 0, 2, 1, 1], [0, 0, 0, 2, 1, 1]],
+  [0, 'maj7', [-1, 3, 2, 0, 0, 0], [0, 3, 2, 0, 0, 0]],
+  [5, 'maj7', [-1, -1, 3, 2, 1, 0], [0, 0, 3, 2, 1, 0]],
+  [9, 'maj7', [-1, 0, 2, 1, 2, 0], [0, 0, 2, 1, 3, 0]],
+  [2, 'maj7', [-1, -1, 0, 2, 2, 2], [0, 0, 0, 1, 1, 1]],
+];
+
+// Cejillas móviles: desplazamientos respecto del traste de la raíz (null = no se toca).
+const BARRE = {
+  E: {
+    mayor: [[0, 2, 2, 1, 0, 0], [1, 3, 4, 2, 1, 1]],
+    menor: [[0, 2, 2, 0, 0, 0], [1, 3, 4, 1, 1, 1]],
+    dom7: [[0, 2, 0, 1, 0, 0], [1, 3, 1, 2, 1, 1]],
+    m7: [[0, 2, 0, 0, 0, 0], [1, 3, 1, 1, 1, 1]],
+    maj7: [[0, null, 1, 1, 0, null], [1, 0, 3, 4, 2, 0]],
+  },
+  A: {
+    mayor: [[null, 0, 2, 2, 2, 0], [0, 1, 2, 3, 4, 1]],
+    menor: [[null, 0, 2, 2, 1, 0], [0, 1, 3, 4, 2, 1]],
+    dom7: [[null, 0, 2, 0, 2, 0], [0, 1, 3, 1, 4, 1]],
+    m7: [[null, 0, 2, 0, 1, 0], [0, 1, 3, 1, 2, 1]],
+    maj7: [[null, 0, 2, 1, 2, 0], [0, 1, 3, 2, 4, 1]],
+  },
+};
+
+export function chordName(rootPc, type, notation = 'ambas', spellPref = null) {
+  const t = CHORD_TYPES[type];
+  const n = spellPref ? spellPc(rootPc, spellPref) : bestTonic(rootPc, type === 'menor' || type === 'm7' ? SCALES.menor : SCALES.mayor);
+  const lat = latin(n) + t.latSuf, am = letter(n) + t.suf;
+  return notation === 'latina' ? lat : notation === 'americana' ? am : `${lat} (${am})`;
+}
+
+// Devuelve las digitaciones disponibles: abierta (si existe), forma de Mi y forma de La.
+export function chordVoicings(rootPc, type) {
+  const out = [];
+  for (const [r, ty, frets, fingers] of OPEN_DICT) if (r === mod(rootPc, 12) && ty === type) out.push({ kind: 'Abierto', frets, fingers });
+  for (const [shape, rootString] of [['E', 0], ['A', 1]]) {
+    let base = mod(rootPc - OPEN_MIDI[rootString], 12);
+    if (base === 0) base = 12; // la forma con cejilla al aire es el acorde abierto
+    const [off, fing] = BARRE[shape][type];
+    out.push({ kind: `Cejilla forma ${shape === 'E' ? 'Mi (E)' : 'La (A)'}`, shape, frets: off.map(o => (o == null ? -1 : base + o)), fingers: fing });
+  }
+  return out;
+}
+
+export function chordSpec(rootPc, type, prefer = 'auto') {
+  const v = chordVoicings(rootPc, type);
+  let pick = v[0];
+  if (prefer === 'E') pick = v.find(x => x.shape === 'E');
+  if (prefer === 'A') pick = v.find(x => x.shape === 'A');
+  return { rootPc: mod(rootPc, 12), type, ...pick };
+}
+
+export const specMidis = spec => spec.frets.map((f, s) => (f < 0 ? null : midiAt(s, f))).filter(m => m !== null);
+
+// Formas CAGED: acorde abierto de referencia y su raíz.
+export const CAGED = ['C', 'A', 'G', 'E', 'D'];
+const CAGED_SHAPES = {
+  mayor: { C: [0, [-1, 3, 2, 0, 1, 0]], A: [9, [-1, 0, 2, 2, 2, 0]], G: [7, [3, 2, 0, 0, 0, 3]], E: [4, [0, 2, 2, 1, 0, 0]], D: [2, [-1, -1, 0, 2, 3, 2]] },
+  menor: { C: [0, [-1, 3, 1, 0, 1, 3]], A: [9, [-1, 0, 2, 2, 1, 0]], G: [7, [3, 1, 0, 0, 3, 3]], E: [4, [0, 2, 2, 0, 0, 0]], D: [2, [-1, -1, 0, 2, 3, 1]] },
+};
+export function cagedShape(rootPc, letterId, quality = 'mayor', maxFret = 22) {
+  const [r, frets] = CAGED_SHAPES[quality][letterId];
+  let shift = mod(rootPc - r, 12);
+  let fr = frets.map(f => (f < 0 ? -1 : f + shift));
+  if (Math.max(...fr) > maxFret) return null;
+  return { letter: letterId, quality, shift, frets: fr };
+}
+// Forma de pentatónica (0..4) que corresponde a cada forma CAGED, numerada desde la menor relativa.
+export const CAGED_TO_BOX = { G: 0, E: 1, D: 2, C: 3, A: 4 };
+
+// Escala en una posición: sube desde la raíz en la 6ª cuerda (traste r) dentro de r-1..r+3.
+export function scalePosition(tonicPc, intervals, startFret = null, octaves = 2) {
+  const r = startFret ?? mod(tonicPc - 4, 12);
+  const root = OPEN_MIDI[0] + r;
+  const midis = [];
+  for (let o = 0; o <= octaves; o++) for (const iv of intervals) { const m = root + 12 * o + iv; if (m <= root + 12 * octaves) midis.push(m); }
+  const out = [];
+  let s = 0;
+  for (const m of midis) {
+    while (s < 5 && m - OPEN_MIDI[s] > r + 3) s++;
+    out.push({ s, f: m - OPEN_MIDI[s], midi: m });
+  }
+  return out;
+}
+
+// Acordes de la escala mayor (tríadas).
+export const DIATONIC = [
+  { deg: 'I', type: 'mayor' }, { deg: 'ii', type: 'menor' }, { deg: 'iii', type: 'menor' }, { deg: 'IV', type: 'mayor' },
+  { deg: 'V', type: 'mayor' }, { deg: 'vi', type: 'menor' }, { deg: 'vii°', type: 'dism' },
+];
+export function diatonicChord(keyPc, degIdx, notation = 'ambas') {
+  const tonic = bestTonic(keyPc, SCALES.mayor);
+  const notes = spellScale(tonic, SCALES.mayor);
+  const n = notes[degIdx];
+  const d = DIATONIC[degIdx];
+  const suf = d.type === 'menor' ? 'm' : d.type === 'dism' ? '°' : '';
+  const lat = latin(n) + suf, am = letter(n) + suf;
+  return { pc: pcOf(n), type: d.type, deg: d.deg, name: notation === 'latina' ? lat : notation === 'americana' ? am : `${lat} (${am})` };
+}

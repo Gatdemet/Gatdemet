@@ -28,6 +28,7 @@ export class Metronome {
     this.bpm = 80;
     this.meter = '4/4';
     this.subdiv = false;
+    this.mute = false;       // sin clic (solo pista)
     this.running = false;
     this.onStep = null;      // (stepInBar, bar) cada corchea
     this.backing = null;     // (bar, beat, time) para pistas de acompañamiento
@@ -52,9 +53,9 @@ export class Metronome {
       const t = this.next;
       if (inBar % 2 === 0) {
         const beat = inBar / 2;
-        click(t, METERS[this.meter].accents[beat]);
+        if (!this.mute) click(t, METERS[this.meter].accents[beat]);
         if (this.backing) this.backing(bar, beat, t);
-      } else if (this.subdiv) click(t, 0);
+      } else if (this.subdiv && !this.mute) click(t, 0);
       const delay = Math.max(0, (t - c.currentTime) * 1000);
       setTimeout(() => { if (this.running && this.onStep) this.onStep(inBar, bar); }, delay);
       this.next += stepDur;

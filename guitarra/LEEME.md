@@ -1,4 +1,4 @@
-# Guitarra: un patrón, todas las tonalidades — Primera entrega
+# Guitarra: un patrón, todas las tonalidades — Segunda entrega
 
 App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez instalada.
 
@@ -7,8 +7,12 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
   notas o grados, formas 1 a 5 de la pentatónica, mover el patrón, comparar escalas, sonido y pista de acompañamiento.
 - Afinador por micrófono o por entrada USB (OTG), con selección de entrada.
 - Metrónomo (40 a 220 BPM, 2/4, 3/4, 4/4, 6/8) con patrones de rasgueo.
-- Acordes abiertos del Nivel 1 con sonido.
-- Niveles 0 a 3: 20 lecciones con mini prueba y 18 ejercicios (varios con detección de notas).
+- Diccionario de acordes: 12 raíces × mayor, menor, 7, m7 y maj7, con digitación abierta y cejillas (formas E y A).
+- Formas CAGED en el diapasón (todas o una), con su forma de pentatónica correspondiente.
+- Niveles 0 a 8: 44 lecciones con mini prueba y 40 ejercicios: detección de notas, entrenamiento auditivo
+  (modos y progresiones), pistas de acompañamiento, blues de 12 compases e improvisación con notas del acorde.
+- Pedal de control: MIDI por USB (Web MIDI) o pasapáginas Bluetooth (teclas), con asignación por aprendizaje.
+- Monitoreo en vivo (experimental) y medición de latencia de ida y vuelta.
 - Progreso, minutos de práctica y racha guardados en el teléfono.
 
 ## Cómo probarla en el computador
@@ -19,6 +23,6 @@ y abrir http://localhost:8765
 Debe publicarse en un sitio con HTTPS (por ejemplo GitHub Pages). Luego, en Chrome para Android:
 menú ⋮ → "Instalar app" o "Agregar a la pantalla principal".
 
-## Pendiente (segunda entrega)
-Niveles 4 a 8, formas CAGED en el diapasón, diccionario de acordes completo,
-pedal MIDI de control y monitoreo en vivo (requiere medir latencia con un equipo USB real).
+## Pendiente de verificar con equipo real
+Detección con guitarra real, entrada y salida por USB OTG, pedal MIDI y latencia del monitoreo:
+se probaron solo con audio simulado en el navegador del computador.
