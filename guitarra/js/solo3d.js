@@ -107,14 +107,14 @@ export function viewSolo(view, id) {
     <a class="back" href="#/solos">← Solos</a>
     <h1>${esc(solo.title)}</h1>
     <p class="muted small">${esc(solo.desc || '')}</p>
-    <div class="s3d-wrap"><canvas class="s3d"></canvas>
-      <div class="s3d-hud"><span class="h-bar"></span><span class="h-chord"></span><span class="h-form"></span><span class="h-score"></span></div>
-      <div class="s3d-wait" hidden>Esperando tu nota…</div></div>
-    <div class="row wrap">
+    <div class="row wrap s3d-ctl">
       <button class="btn primary b-play" data-pedal="toggle">▶ Reproducir</button>
       <button class="btn b-rew">⏮ Inicio</button>
       <label>Velocidad <select class="sp"><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.75">75 %</option><option value="0.9">90 %</option><option value="1" selected>100 %</option></select></label>
     </div>
+    <div class="s3d-wrap"><canvas class="s3d"></canvas>
+      <div class="s3d-hud"><span class="h-bar"></span><span class="h-chord"></span><span class="h-form"></span><span class="h-score"></span></div>
+      <div class="s3d-wait" hidden>Esperando tu nota…</div></div>
     <div class="row wrap">
       <label class="chk"><input type="checkbox" class="c-loop"> Bucle compases</label>
       <select class="lp-a">${barOpts}</select> a <select class="lp-b">${barOpts}</select>
@@ -145,9 +145,17 @@ export function viewSolo(view, id) {
   const labelOf = n => { const v = $('.lab', view).value; return v === 'traste' ? String(n.f) : v === 'nota' ? noteOf(n) : degreeOf(n); };
   const chordAt = beat => solo.chords[Math.floor(beat / 4) % (solo.chords.length || 1)];
 
+  // Teléfono en horizontal: la cabecera deja de estar fija y se esconden las pestañas (ver .s3d-on en app.css).
+  const SHORT = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+  document.body.classList.add('s3d-on');
+  const chrome = () => (SHORT.matches ? [0, 0] : [document.querySelector('.top')?.offsetHeight || 0, document.querySelector('.tabs')?.offsetHeight || 0]);
   function resize() {
     const w = canvas.clientWidth;
-    const h = Math.round(Math.min(window.innerHeight * 0.6, w * 1.05));
+    // Alto: lo que queda de pantalla entre la cabecera, los botones de arriba y las pestañas (cabe entero al reproducir).
+    const [top, tabs] = chrome();
+    const ctl = $('.s3d-ctl', view)?.offsetHeight || 0;
+    const avail = window.innerHeight - top - tabs - ctl - 18;
+    const h = Math.round(Math.max(120, Math.min(w * 1.05, avail)));
     const dpr = window.devicePixelRatio || 1;
     canvas.width = w * dpr; canvas.height = h * dpr; canvas.style.height = `${h}px`;
     ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -159,11 +167,17 @@ export function viewSolo(view, id) {
     const c = ctx2;
     const L = settings.hand === 'zurdo';
     const D = 3.2, ZS = 2.2, ZFAR = 8 * ZS;
-    const halfW = 4.6;
-    const k = (w / 2) * D / halfW;
+    // Escala: 4,6 trastes a cada lado si cabe; si la pantalla es baja (horizontal), se achica para que
+    // el mástil y los números de traste quepan en el alto, y se ven más trastes.
+    // En un lienzo ancho y bajo, el mástil sube (más alto para las cuerdas) y se ven hasta 8 trastes por lado;
+    // si aún falta alto, se achica solo la escala vertical.
     const hy = h * 0.1;
-    const camY = 2.7 + (0.56 * h - hy) / (k / D); // el mástil queda en la parte baja y la pista sube al horizonte
-    const P = (X, Y, Z) => { const q = k / (Z + D); return [w / 2 + (L ? -1 : 1) * (X - st.camFret) * q, hy + (camY - Y) * q, q]; };
+    const neckTop = (w > h * 1.6 ? 0.46 : 0.56) * h;
+    const kx0 = (w / 2) * D / 4.6, kv = D * (h - neckTop - 22) / 3;
+    const kx = Math.max(Math.min(kx0, kv), (w / 2) * D / 8), ky = Math.min(kx0, kv, kx);
+    const halfW = (w / 2) * D / kx;
+    const camY = 2.7 + (neckTop - hy) / (ky / D); // el mástil queda en la parte baja y la pista sube al horizonte
+    const P = (X, Y, Z) => { const q = kx / (Z + D), qy = ky / (Z + D); return [w / 2 + (L ? -1 : 1) * (X - st.camFret) * q, hy + (camY - Y) * qy, Math.min(q, qy)]; };
     const Ys = s => s * 0.48;
     const Xf = f => (f === 0 ? -0.35 : f - 0.5);
     c.clearRect(0, 0, w, h);
@@ -302,8 +316,16 @@ export function viewSolo(view, id) {
     resetTo(-2);
   }
 
+  // Al reproducir, deja los botones y el mástil completos a la vista.
+  const fitView = () => {
+    const ctlEl = $('.s3d-ctl', view), r1 = ctlEl.getBoundingClientRect(), r2 = canvas.getBoundingClientRect();
+    const [top, tabs] = chrome();
+    if (r1.top < top || r2.bottom > window.innerHeight - tabs) window.scrollBy({ top: r1.top - top - 8, behavior: 'smooth' });
+  };
+  canvas.onclick = () => $('.b-play', view).click();
   $('.b-play', view).onclick = e => {
     st.playing = !st.playing;
+    if (st.playing) fitView();
     e.target.textContent = st.playing ? '⏸ Pausa' : '▶ Reproducir';
     if (st.playing && $('.c-loop', view).checked) { const la = Number($('.lp-a', view).value) * 4; if (st.pos < la - 1 || st.pos > (Number($('.lp-b', view).value) + 1) * 4) resetTo(la - 1); }
   };
@@ -330,8 +352,10 @@ export function viewSolo(view, id) {
 
   resize();
   const ro = new ResizeObserver(resize); ro.observe(canvas);
+  window.addEventListener('resize', resize);
+  SHORT.addEventListener('change', resize);
   resetTo(-2);
   raf = requestAnimationFrame(step);
-  return () => { cancelAnimationFrame(raf); ro.disconnect(); offMic && offMic(); input.stop(); };
+  return () => { cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('resize', resize); SHORT.removeEventListener('change', resize); document.body.classList.remove('s3d-on'); offMic && offMic(); input.stop(); };
 }
 

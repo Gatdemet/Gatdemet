@@ -284,3 +284,9 @@ div.locked .lk { font-size: 1.1rem; }
 .impro video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; margin: .4rem 0; }
 .vprog { height: 8px; background: var(--line, #333); border-radius: 4px; overflow: hidden; margin: .3rem 0; }
 .vprog i { display: block; height: 100%; width: 0; background: var(--accent, #e3a04f); }
+/* Solo en 3D con el teléfono en horizontal: más alto para el mástil. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.s3d-on .top { position: static; }
+  body.s3d-on .tabs { display: none; }
+  body.s3d-on { padding-bottom: 0; }
+}

@@ -1,5 +1,5 @@
 // Funcionamiento sin conexión: guarda la app en el teléfono.
-const CACHE = 'guitarra-v15';
+const CACHE = 'guitarra-v16';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/theory.js', './js/audio.js', './js/pitch.js', './js/fretboard.js',
