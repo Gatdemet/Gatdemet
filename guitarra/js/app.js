@@ -17,7 +17,7 @@ import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import { viewPlan, viewChallenge, planCard } from './plan.js';
 import { viewJam } from './jam.js';
 import { viewImpros } from './impros.js';
-import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, lockedHTML, FREE_CAGED } from './unlock.js';
+import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, viewTest, lockedHTML, FREE_CAGED } from './unlock.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
@@ -36,7 +36,7 @@ const ROUTES = {
   plan: () => viewPlan(view), desafio: () => (isPro() ? viewChallenge(view) : viewLocked('El desafío final', '#/plan', '← Plan')),
   solos: () => viewSolos(view), solo: id => (canSolo(id) ? viewSolo(view, id) : viewLocked('Este solo en 3D', '#/solos', '← Solos')),
   soloedit: id => (isPro() ? viewSoloEdit(view, id) : viewLocked('Crear y editar tablaturas', '#/solos', '← Solos')),
-  desbloquear: () => viewUnlock(view), pistas: () => viewJam(view), impros: () => viewImpros(view),
+  desbloquear: () => viewUnlock(view), prueba: () => viewTest(view), pistas: () => viewJam(view), impros: () => viewImpros(view),
 };
 
 function viewLocked(what, back, backLabel) {
@@ -48,7 +48,7 @@ function route() {
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'pistas', 'impros', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name === 'desbloquear' ? 'ajustes' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'pistas', 'impros', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : ['desbloquear', 'prueba'].includes(name) ? 'ajustes' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);

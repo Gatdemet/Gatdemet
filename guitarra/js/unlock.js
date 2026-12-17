@@ -143,6 +143,10 @@ export function viewUnlock(view) {
   const box = $('.unlock-st', view);
   let busy = false;
   const draw = async () => {
+    if (lic.test) {
+      box.innerHTML = '<p class="done-box"><b>🧪 Modo prueba activo.</b> Todo está desbloqueado en este teléfono o navegador, sin compra. <a href="#/prueba">Desactivar</a></p>';
+      return;
+    }
     if (isPro()) {
       box.innerHTML = `<p class="done-box"><b>✓ Tienes el desbloqueo completo.</b>${lic.since ? ` Activado el ${esc(lic.since.split('-').reverse().join('-'))}.` : ''}</p>`;
       return;
@@ -168,6 +172,26 @@ export function viewUnlock(view) {
       const r = await sync(); busy = false;
       if (r === 'pro') { toast('Compra restaurada', 3000); draw(); }
       else msg.textContent = r === 'free' ? 'No hay una compra del desbloqueo en esta cuenta de Google Play.' : 'Google Play no respondió. Revisa la conexión e inténtalo otra vez.';
+    };
+  };
+  draw();
+}
+
+// ---------- Modo prueba (enlace oculto #/prueba) ----------
+// Desbloquea todo en este teléfono o navegador para revisar las funciones pagadas sin comprar.
+// Dentro de la app de Google Play, sync() lo anula si la cuenta no tiene la compra.
+export function viewTest(view) {
+  const draw = () => {
+    const on = !!lic.test;
+    view.innerHTML = `<h1>Modo prueba</h1>
+      <div class="card"><p>${on ? '🧪 <b>Activo:</b> todas las funciones pagadas están abiertas en este teléfono o navegador.' : 'Abre todas las funciones pagadas en este teléfono o navegador, sin compra, para revisarlas.'}</p>
+      <p class="small muted">Solo afecta a este dispositivo. En la app instalada desde Google Play se desactiva solo si la cuenta no tiene la compra.</p>
+      <div class="row wrap"><button class="btn ${on ? 'danger' : 'primary'} b-test">${on ? 'Desactivar modo prueba' : 'Activar modo prueba'}</button>
+      <a class="btn" href="#/aprender">Ir al inicio</a></div></div>`;
+    $('.b-test', view).onclick = () => {
+      if (lic.test) setLic({}); else if (!lic.pro) setLic({ pro: true, test: true, since: today() });
+      toast(lic.test ? 'Modo prueba activado' : 'Modo prueba desactivado');
+      draw();
     };
   };
   draw();
