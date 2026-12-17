@@ -68,7 +68,7 @@ export function cagedLayer(rootPc, quality, which = 'all', frets = settings.fret
       const used = fr.filter(f => f >= 0);
       if (!used.length || Math.max(...used) > frets) continue;
       const from = Math.min(...used), to = Math.max(...used);
-      bands.push({ from, to, cls: `cg-${L}`, label: quality === 'menor' ? `${L}m` : L });
+      bands.push({ from, to, cls: `cg-${L}`, label: `Forma ${L}` });
       spans.push([from, to]);
       fr.forEach((f, s) => { if (f >= 0 && !pos.has(`${s}:${f}`)) pos.set(`${s}:${f}`, L); });
     }

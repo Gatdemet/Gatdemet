@@ -227,7 +227,7 @@ function cagedDemo(box, d) {
   const r = resolveSelection(sel);
   const name = chordName(d.root, d.quality, settings.notation);
   box.innerHTML = `<div class="demo-title">${esc(name)} en las cinco formas</div>
-    <div class="seg cgs">${[...(d.pick ? [] : ['all']), ...CAGED, ...(d.pick ? ['all'] : [])].map(c => `<button class="cgb ${c === which ? 'on' : ''}" data-c="${c}">${c === 'all' ? 'Todas' : c + (d.quality === 'menor' ? 'm' : '')}</button>`).join('')}</div>
+    <div class="seg cgs">${[...(d.pick ? [] : ['all']), ...CAGED, ...(d.pick ? ['all'] : [])].map(c => `<button class="cgb ${c === which ? 'on' : ''}" data-c="${c}">${c === 'all' ? 'Todas' : `Forma ${c}`}</button>`).join('')}</div>
     <div class="fbw"></div><div class="cg-info muted small"></div><div class="voicings cg-diag"></div>`;
   const fb = mountFretboard($('.fbw', box), { frets: settings.frets, hand: settings.hand, marks: [], onTap: (s, f) => playNote(midiAt(s, f)) });
   function draw() {
@@ -244,7 +244,7 @@ function cagedDemo(box, d) {
       const sh = cagedShape(d.root, which, d.quality, 99);
       let fr = sh.frets;
       if (Math.max(...fr) > settings.frets) fr = fr.map(f => (f < 0 ? -1 : f - 12));
-      diag.innerHTML = voicingCard({ frets: fr, fingers: null }, `${name} · forma ${which}${d.quality === 'menor' ? 'm' : ''}`);
+      diag.innerHTML = voicingCard({ frets: fr, fingers: null }, `${name} · forma ${which}`);
       bindVoicingCards(diag);
       const k = cagedBoxFor(which, d.quality);
       if (d.withBox) {
@@ -255,8 +255,8 @@ function cagedDemo(box, d) {
         if (used && b.length && used.from - Math.min(...b.map(p => p.f)) > 6) b = b.map(p => ({ ...p, f: p.f + 12 }));
         const taken = new Set(marks.map(m => `${m.s}:${m.f}`));
         extraMarks = b.filter(p => p.f >= 0 && p.f <= settings.frets && !taken.has(`${p.s}:${p.f}`)).map(p => ({ s: p.s, f: p.f, cls: 'note', ...noteLabel(spellAt2(p.s, p.f, r)) }));
-        info.textContent = `Forma ${which}${d.quality === 'menor' ? 'm' : ''} = forma ${k + 1} de la pentatónica. En color, las notas del acorde; en azul, el resto de la escala.`;
-      } else info.textContent = `Forma ${which}${d.quality === 'menor' ? 'm' : ''}: el círculo con borde blanco es la raíz.`;
+        info.textContent = `Forma ${which}${d.quality === 'menor' ? ' (versión menor)' : ''} = forma ${k + 1} de la pentatónica. En color, las notas del acorde; en azul, el resto de la escala.`;
+      } else info.textContent = `Forma ${which}${d.quality === 'menor' ? ' (versión menor)' : ''}: figura del acorde abierto de ${({ C: 'Do', A: 'La', G: 'Sol', E: 'Mi', D: 'Re' })[which]} (${which}) trasladada. El círculo con borde blanco es la raíz de ${name}.`;
       if (layer.bands[0]) fb.scrollToFret(layer.bands[0].from + 1);
     } else { diag.innerHTML = ''; info.textContent = 'Cada color es una forma. El círculo con borde blanco es la raíz.'; }
     fb.update({ bands: layer.bands, marks: [...extraMarks, ...marks] });
@@ -428,7 +428,8 @@ function viewFretboard() {
     }
     if (caged) {
       const acc = `${nn(r.tonic)}${q === 'menor' ? ' menor' : ' mayor'}`;
-      extra += `<p>Formas CAGED del acorde de <b>${esc(acc)}</b>: el anillo de color marca las notas del acorde en cada forma.</p>`;
+      extra += `<p>Formas CAGED del acorde de <b>${esc(acc)}</b>. El anillo de color marca las notas de ese acorde.</p>
+        <p class="small muted">La franja "Forma ${fbState.caged === 'all' ? 'C, A, G, E o D' : esc(fbState.caged)}" indica la <b>figura</b> que usa la mano: ${fbState.caged === 'all' ? 'la del acorde abierto de Do (C), La (A), Sol (G), Mi (E) o Re (D)' : `la del acorde abierto de ${({ C: 'Do (C)', A: 'La (A)', G: 'Sol (G)', E: 'Mi (E)', D: 'Re (D)' })[fbState.caged]}`}, trasladada por el mástil${q === 'menor' ? ' en su versión menor' : ''}. No es el nombre del acorde que suena.</p>`;
       if (fbState.caged !== 'all' && r.boxRootPc != null) {
         const k = cagedBoxFor(fbState.caged, q);
         extra += `<p>La forma ${esc(fbState.caged)}${q === 'menor' ? 'm' : ''} coincide con la <b>forma ${k + 1}</b> de la pentatónica.</p>`;

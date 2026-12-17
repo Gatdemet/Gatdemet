@@ -365,7 +365,8 @@ export const LEVELS = [
       {
         id: '4-5', title: 'CAGED en menor',
         body: `<p>Los acordes menores también tienen cinco formas: <b>Cm, Am, Gm, Em y Dm</b>. Funcionan igual: cada una se mueve por el mástil.</p>
-<p>Ejemplo: La menor con cejilla en el traste 5 usa la forma Em, y coincide con la forma 1 de la pentatónica.</p>`,
+<p>Ejemplo: La menor con cejilla en el traste 5 usa la forma Em, y coincide con la forma 1 de la pentatónica.</p>
+<p><b>Ojo:</b> "forma Em" es el nombre de la <b>figura</b> de la mano (la del Mi menor abierto). El acorde que suena es La menor; en el diapasón la franja dice "Forma E".</p>`,
         demo: [{ type: 'caged', root: 9, quality: 'menor', pick: true, withBox: true }],
         quiz: [
           { q: 'La menor con cejilla en el traste 5 usa la forma…', options: ['Em (Mim)', 'Am (Lam)', 'Dm (Rem)'] },
