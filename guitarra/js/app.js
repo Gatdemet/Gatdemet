@@ -13,6 +13,7 @@ import { listInputs, input } from './pitch.js';
 import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cancelLearn, clearAction, sigLabel } from './pedal.js';
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
+import { diatonicSet, voicingsIn, voicingMidis, voicingLabel } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
 } from './store.js';
@@ -355,6 +356,7 @@ const fbState = {
   by: 'nota', tonicPc: 9, scaleId: 'pent_menor', modeIdx: 1, form: null, display: 'notas',
   cmpOn: false, cmp: { by: 'modo', tonicPc: 2, scaleId: 'menor', modeIdx: 1 }, caged: null,
   hl: [], // grados resaltados (índices de la escala)
+  cz: { kind: 'completo', key: null, note: null }, // acordes de la zona CAGED
 };
 
 const TONIC_BTNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(pc => {
@@ -397,11 +399,20 @@ function viewFretboard() {
     <h1>Diapasón</h1>
     <div class="card controls"></div>
     <div class="fb-host"></div>
+    <div class="card cz"></div>
     <div class="card info"></div>`;
-  const controls = $('.controls', view), info = $('.info', view);
-  const fb = mountFretboard($('.fb-host', view), { frets: settings.frets, hand: settings.hand, marks: [], onTap: (s, f) => playNote(midiAt(s, f)) });
+  const controls = $('.controls', view), info = $('.info', view), czBox = $('.cz', view);
+  let czList = [], czCtx = null, progTimers = [];
+  const fb = mountFretboard($('.fb-host', view), {
+    frets: settings.frets, hand: settings.hand, marks: [],
+    onTap: (s, f) => {
+      playNote(midiAt(s, f));
+      if (czCtx) { fbState.cz.note = { s, f }; fbState.cz.key = null; draw(false, true); }
+    },
+  });
   let droneTimer = null;
-  const stopDrone = () => { clearInterval(droneTimer); droneTimer = null; };
+  const stopProg = () => { progTimers.forEach(clearTimeout); progTimers = []; };
+  const stopDrone = () => { clearInterval(droneTimer); droneTimer = null; stopProg(); };
 
   function draw(rebuild = false, keepScroll = false) {
     if (rebuild || !controls.innerHTML) buildControls();
@@ -430,6 +441,30 @@ function viewFretboard() {
         return { ...m, cls: /\bdim\b/.test(m.cls) ? m.cls : `${m.cls} dim` };
       });
     }
+    // Acordes que caben en la forma CAGED elegida.
+    czCtx = null; czList = [];
+    if (layer && fbState.caged !== 'all' && layer.bands.length) {
+      const full = r.notes.length === 7 ? r : resolveSelection({ by: 'nota', tonicPc: fbState.tonicPc, scaleId: fbState.scaleId === 'pent_mayor' ? 'mayor' : 'menor' });
+      const chords = diatonicSet(full, settings.notation);
+      const seen = new Set();
+      for (const b of layer.bands) {
+        for (const v of voicingsIn(chords, fbState.cz.kind, b.from - 1, b.to + 1, settings.frets)) {
+          const key = v.frets.join(',');
+          if (seen.has(key)) continue;
+          seen.add(key); v.key = key; czList.push(v);
+        }
+      }
+      czCtx = { r, full, chords };
+    }
+    const nt = fbState.cz.note;
+    const czShown = nt ? czList.filter(v => v.positions.some(p => p.s === nt.s && p.f === nt.f)) : czList;
+    const selV = czList.find(v => v.key === fbState.cz.key);
+    if (selV) {
+      const pos = new Map(selV.positions.map(p => [`${p.s}:${p.f}`, p]));
+      marks = marks.filter(m => !pos.has(`${m.s}:${m.f}`)).map(m => ({ ...m, cls: /\bdim\b/.test(m.cls) ? m.cls : `${m.cls} dim`, ring: false }));
+      selV.positions.forEach(p => marks.push({ s: p.s, f: p.f, label: p.fn, cls: p.fn === 'R' ? 'root' : 'target' }));
+    } else if (nt && czCtx) marks = marks.map(m => (m.s === nt.s && m.f === nt.f ? { ...m, ring: true, ringCls: 'cg-C' } : m));
+    renderCZ(czShown, selV);
     fb.update({ frets: settings.frets, hand: settings.hand, bands: layer ? layer.bands : null, marks });
     if (!keepScroll) {
       if (layer && fbState.caged !== 'all' && layer.bands[0]) fb.scrollToFret(layer.bands[0].from + 1);
@@ -509,7 +544,7 @@ function viewFretboard() {
     bindSel(controls, fbState, 'a', draw);
     if (fbState.cmpOn) bindSel(controls, fbState.cmp, 'b', draw);
     controls.querySelector('.forms')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbState.form = b.dataset.k === '' ? null : Number(b.dataset.k); draw(true); });
-    controls.querySelector('.cgs').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; fbState.caged = b.dataset.c || null; draw(true); };
+    controls.querySelector('.cgs').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; draw(true); };
     controls.querySelector('.disp').onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.display = b.dataset.d; draw(true); };
     controls.querySelector('.b-dn').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc - 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
     controls.querySelector('.b-up').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc + 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
@@ -520,6 +555,61 @@ function viewFretboard() {
     };
     controls.querySelector('.c-cmp').onchange = e => { fbState.cmpOn = e.target.checked; draw(true); };
   }
+  function renderCZ(list, selV) {
+    if (!czCtx) {
+      czBox.innerHTML = `<div class="info-title">Acordes en la forma</div><p class="small muted">${scaleQuality(resolveSelection(fbState)) ? 'Elige una forma CAGED (C, A, G, E o D) para ver los acordes de la tonalidad que caben en ella.' : 'Esta escala no tiene formas CAGED.'}</p>`;
+      return;
+    }
+    const { r, full, chords } = czCtx;
+    const sev = fbState.cz.kind === 'septima';
+    const nt = fbState.cz.note;
+    const kinds = [['completo', 'Completos'], ['triada', 'Tríadas'], ['septima', 'Con 7ª']];
+    const PROGS = [[0, 3, 4, 0], [5, 3, 0, 4], [1, 4, 0], [0, 5, 3, 4]];
+    const progLab = pr => pr.map(i => (sev ? chords[i].sevNumeral : chords[i].numeral)).join('–');
+    const groups = chords.map(c => ({ c, vs: list.filter(v => v.chord.i === c.i) })).filter(g => g.vs.length);
+    const ntName = nt ? `${nn(spellAt2(nt.s, nt.f, full))}, ${STRING_LABEL[nt.s]} cuerda, ${nt.f ? `traste ${nt.f}` : 'al aire'}` : '';
+    czBox.innerHTML = `
+      <div class="info-title">Acordes en la forma ${esc(fbState.caged)} · ${esc(titleOf(full))}</div>
+      ${full !== r ? `<p class="small muted">La pentatónica es parte de ${esc(titleOf(full))}; estos son los acordes de esa escala.</p>` : ''}
+      <div class="seg cz-kind">${kinds.map(([k, t]) => `<button data-k="${k}" class="${fbState.cz.kind === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <div class="row wrap cz-prog"><span class="small muted">Progresiones:</span>${PROGS.map((p, j) => `<button class="btn sm" data-p="${j}">▶ ${esc(progLab(p))}</button>`).join('')}</div>
+      ${nt ? `<p class="small">Acordes que contienen <b>${esc(ntName)}</b>: ${list.length} <button class="btn sm cz-all">Ver todos</button></p>` : '<p class="small muted">Toca un acorde para verlo en el diapasón, o toca una nota del diapasón para ver qué acordes la contienen. R = raíz.</p>'}
+      ${fbState.cz.kind === 'completo' ? '<p class="small muted">Las formas completas son de acordes mayores y menores; el disminuido aparece en Tríadas.</p>' : ''}
+      <div class="cz-list">${groups.length ? groups.map(g => `<div class="cz-g"><div class="cz-h">${esc(sev ? `${g.c.sevNumeral} · ${g.c.sevName}` : `${g.c.numeral} · ${g.c.name}`)}</div>${g.vs.map(v => {
+        const used = v.frets.filter(f => f >= 0);
+        return `<button class="btn sm cz-v ${selV && selV.key === v.key ? 'on' : ''}" data-key="${v.key}">${esc(v.detail)} <small>(trastes ${Math.min(...used)}–${Math.max(...used)})</small></button>`;
+      }).join('')}</div>`).join('') : '<p class="small muted">Ningún acorde de este tipo cabe en la zona.</p>'}</div>
+      <div class="cz-diag"></div>`;
+    if (selV) {
+      $('.cz-diag', czBox).innerHTML = `<div class="center">${chordSVG({ frets: selV.frets, fingers: null, name: '' }, settings.hand, 1.1)}<div><b>${esc(voicingLabel(selV, sev))}</b> · ${esc(selV.detail)}</div><div class="small muted">${selV.positions.map(p => `${STRING_LABEL[p.s]}: ${p.fn}`).join(' · ')}</div><button class="btn sm cz-play">▶ Escuchar</button></div>`;
+      $('.cz-play', czBox).onclick = () => playChord(voicingMidis(selV), 0, 'down', 0.35, 0.04);
+    }
+    $('.cz-kind', czBox).onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.cz.kind = b.dataset.k; fbState.cz.key = null; draw(false, true); };
+    $('.cz-list', czBox).onclick = e => {
+      const b = e.target.closest('.cz-v'); if (!b) return;
+      stopProg();
+      fbState.cz.key = fbState.cz.key === b.dataset.key ? null : b.dataset.key;
+      const v = czList.find(x => x.key === fbState.cz.key);
+      if (v) playChord(voicingMidis(v), 0, 'down', 0.35, 0.04);
+      draw(false, true);
+      if (v) fb.scrollToFret(Math.max(1, v.minF + 1));
+    };
+    $('.cz-all', czBox)?.addEventListener('click', () => { fbState.cz.note = null; draw(false, true); });
+    $('.cz-prog', czBox).onclick = e => {
+      const b = e.target.closest('button[data-p]'); if (!b) return;
+      stopProg();
+      const pr = PROGS[Number(b.dataset.p)];
+      const pick = pr.map(i => czList.find(v => v.chord.i === i));
+      const missing = pr.filter((i, j) => !pick[j]).map(i => (sev ? chords[i].sevNumeral : chords[i].numeral));
+      if (missing.length) toast(`En esta zona no cabe: ${[...new Set(missing)].join(', ')}. Prueba otro tipo o forma.`, 3200);
+      fbState.cz.note = null;
+      pick.forEach((v, j) => {
+        if (!v) return;
+        progTimers.push(setTimeout(() => { fbState.cz.key = v.key; playChord(voicingMidis(v), 0, 'down', 0.35, 0.04); draw(false, true); fb.scrollToFret(Math.max(1, v.minF + 1)); }, j * 1300));
+      });
+    };
+  }
+
   function startDrone() {
     const play = () => playChord(droneMidis(resolveSelection(fbState)), 0, 'down', 0.22, 0.04);
     play();

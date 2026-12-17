@@ -143,16 +143,19 @@ export function mountFretboard(el, opts) {
     el.querySelectorAll('.fb-zoom button').forEach(x => x.classList.toggle('on', x === b));
     state.zoom = b.dataset.z;
     draw();
+    if (lastFret != null) requestAnimationFrame(() => api.scrollToFret(lastFret));
   });
   scroll.addEventListener('click', e => {
     const t = e.target.closest('[data-s]');
     if (!t || !state.onTap) return;
     state.onTap(Number(t.dataset.s), Number(t.dataset.f));
   });
+  let lastFret = null;
   draw();
-  return {
-    update(o) { state = { ...state, ...o }; draw(); },
+  const api = {
+    update(o) { state = { ...state, ...o }; const x = scroll.scrollLeft; draw(); scroll.scrollLeft = x; },
     scrollToFret(f) {
+      lastFret = f;
       if (state.zoom === 'fit') return;
       const { width } = fbGeometry(state.frets);
       const scale = scroll.scrollWidth / width;
@@ -161,6 +164,7 @@ export function mountFretboard(el, opts) {
       scroll.scrollTo({ left: x - scroll.clientWidth / 2, behavior: 'smooth' });
     },
   };
+  return api;
 }
 
 // Diagrama vertical de acorde: cuerdas verticales (6ª a la izquierda en diestro), 5 trastes.

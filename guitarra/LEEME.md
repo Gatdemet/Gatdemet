@@ -9,6 +9,10 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
 - Metrónomo (40 a 220 BPM, 2/4, 3/4, 4/4, 6/8) con patrones de rasgueo.
 - Diccionario de acordes: 12 raíces × mayor, menor, 7, m7 y maj7, con digitación abierta y cejillas (formas E y A).
 - Formas CAGED en el diapasón (todas o una), con su forma de pentatónica correspondiente.
+- Acordes en la forma: con una forma CAGED elegida, lista los acordes de la tonalidad que caben en esa zona
+  (completos con forma CAGED, tríadas de 3 cuerdas y acordes con 7ª de 4 cuerdas). Al tocar uno se marca en el
+  diapasón con su función (R, 3, 5, 7); al tocar una nota del diapasón se filtran los acordes que la contienen;
+  progresiones I–IV–V–I, vi–IV–I–V, ii–V–I e I–vi–IV–V tocadas dentro de la zona.
 - Niveles 0 a 8: 44 lecciones con mini prueba y 40 ejercicios: detección de notas, entrenamiento auditivo
   (modos y progresiones), pistas de acompañamiento, blues de 12 compases e improvisación con notas del acorde.
 - Solos en 3D: mástil en perspectiva con las notas que avanzan hacia su traste. 4 solos originales (blues en La,
