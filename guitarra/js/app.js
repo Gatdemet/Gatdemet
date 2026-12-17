@@ -17,6 +17,7 @@ import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
+  makeBackup, checkBackup, restoreBackup, backupSummary, today,
 } from './store.js';
 import { $, $$, esc, noteLabel, scaleMarks, shuffle, toast, fillHand, cagedLayer, scaleQuality } from './ui.js';
 
@@ -26,7 +27,7 @@ const nn = n => noteName(n, settings.notation);
 
 // ---------- Navegación ----------
 const ROUTES = {
-  aprender: viewHome, nivel: viewLevel, leccion: viewLesson, ejercicio: viewExercise, ubicacion: viewPlacement,
+  aprender: viewHome, inicio: viewStart, nivel: viewLevel, leccion: viewLesson, ejercicio: viewExercise, ubicacion: viewPlacement,
   diapason: viewFretboard, afinador: viewTuner, metronomo: viewMetronome, acordes: viewChords, ajustes: viewSettings,
   solos: () => viewSolos(view), solo: id => viewSolo(view, id), soloedit: id => viewSoloEdit(view, id),
 };
@@ -36,7 +37,7 @@ function route() {
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
@@ -86,6 +87,7 @@ function viewHome() {
       <div><b>${Math.round(progress.minutes)}</b><span>minutos de práctica</span></div>
       <div><b>${streak()}</b><span>días seguidos</span></div>
     </div>
+    ${startCard()}${backupReminder()}
     <p class="lead">${isBass() ? 'Raíz, quinta, arpegios y escalas: los patrones del bajo también se mueven por el diapasón a cualquier tonalidad.' : 'Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.'}</p>
     <div class="levels">${LV().map(l => {
       if (l.soon) return `<div class="card level soon"><div class="lv-n">${lvNum(l)}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
@@ -97,6 +99,78 @@ function viewHome() {
         <div class="bar"><i style="width:${Math.round(((s.lp + s.ed) / (s.lt + s.et)) * 100)}%"></i></div></div></a>`;
     }).join('')}</div>`;
   $('.inst-sw', view).onclick = e => { const b = e.target.closest('button'); if (b) changeInstrument(b.dataset.i); };
+  const bb = $('.b-backup', view); if (bb) bb.onclick = () => { exportBackup(); route(); };
+}
+
+// ---------- Punto de partida para quien ya toca ----------
+const START_PROFILES = {
+  guitarra: [
+    { lv: 0, t: 'Empiezo de cero', d: 'Afinar, leer diagramas y tus primeros acordes.' },
+    { lv: 2, t: 'Sé acordes abiertos y rasgueo', d: 'Sigue con el mapa del diapasón: las notas de la 6ª y la 5ª cuerda.' },
+    { lv: 4, t: 'Toco la pentatónica en una forma', d: 'Une las cinco formas con el sistema CAGED para recorrer todo el mástil.' },
+    { lv: 7, t: 'Quiero improvisar sobre los acordes', d: 'Qué acordes forman una tonalidad y qué notas sirven sobre cada uno.' },
+  ],
+  bajo: [
+    { lv: 'b0', t: 'Empiezo de cero', d: 'Afinar, postura, pulsación y leer tablatura.' },
+    { lv: 'b3', t: 'Toco las raíces de los acordes', d: 'Arma líneas con raíz, quinta y octava sobre cualquier progresión.' },
+    { lv: 'b4', t: 'Toco líneas con raíz y quinta', d: 'Pasa a los arpegios: tríadas y acordes con séptima.' },
+    { lv: 'b6', t: 'Quiero blues y walking bass', d: 'Blues de 12 compases con boogie y pentatónica; después, walking bass.' },
+  ],
+};
+const onlyFirstOpen = () => realLevels().slice(1).every(l => !isUnlocked(l.id));
+
+function startCard() {
+  if (!onlyFirstOpen()) return '';
+  return `<a class="card start-card" href="#/inicio"><span class="grow"><b>¿Ya tocas?</b><br><span class="muted small">Elige desde dónde partir y salta niveles con una prueba corta.</span></span><span class="muted">›</span></a>`;
+}
+
+function viewStart() {
+  const list = START_PROFILES[isBass() ? 'bajo' : 'guitarra'];
+  view.innerHTML = `
+    <a class="back" href="#/aprender">← Niveles</a>
+    <h1>¿Desde dónde partes?</h1>
+    <p class="lead">Elige lo que más se parezca a lo que ya tocas. Para saltar a un nivel haces una prueba de 8 preguntas del nivel anterior (necesitas 80 %); si no la pasas, partes en ese nivel anterior.</p>
+    <div class="start-list">${list.map(p => {
+      const l = findLv(p.lv); if (!l) return '';
+      const open = isUnlocked(l.id);
+      const href = open ? `#/nivel/${l.id}` : `#/ubicacion/${l.id}`;
+      const btn = open ? `Ir al Nivel ${lvNum(l)}` : `Prueba para saltar al Nivel ${lvNum(l)}`;
+      return `<div class="card"><b>${esc(p.t)}</b><p class="small muted">Nivel ${lvNum(l)} · ${esc(l.title)}. ${esc(p.d)}</p><a class="btn primary" href="${href}">${btn}</a></div>`;
+    }).join('')}</div>
+    <div class="card"><h2>Sin pruebas, ya disponibles</h2><p class="small">El diapasón, ${isBass() ? 'los arpegios' : 'los acordes de cada forma CAGED'}, el afinador, el metrónomo y ${isBass() ? 'las líneas' : 'los solos'} en 3D están abiertos desde el primer día.</p>
+      <div class="row wrap"><a class="btn" href="#/diapason">Diapasón</a><a class="btn" href="#/acordes">${isBass() ? 'Arpegios' : 'Acordes'}</a><a class="btn" href="#/solos">${isBass() ? 'Líneas' : 'Solos'} en 3D</a></div></div>`;
+}
+
+// ---------- Respaldo del progreso ----------
+const daysSince = iso => (iso ? Math.floor((Date.parse(today()) - Date.parse(iso)) / 86400000) : Infinity);
+function backupReminder() {
+  const done = Object.values(progress.lessons).filter(x => x && x.passed).length + Object.values(progress.exercises).filter(x => x && x.done).length;
+  if (done < 3 || daysSince(settings.lastBackup) < 30) return '';
+  return `<div class="card backup-tip"><b>Respalda tu progreso</b><p class="small muted">Se guarda solo en este teléfono: si lo cambias o borras los datos del navegador, se pierde. ${settings.lastBackup ? `Último respaldo: ${esc(settings.lastBackup)}.` : 'Aún no tienes un respaldo.'}</p><button class="btn b-backup">Descargar respaldo</button></div>`;
+}
+
+function exportBackup() {
+  settings.lastBackup = today(); saveSettings(); // antes de armarlo, para que el respaldo lo incluya
+  const blob = new Blob([JSON.stringify(makeBackup(), null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `guitarra-respaldo-${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Respaldo descargado: guárdalo fuera del teléfono (correo, Drive)');
+}
+
+async function importBackup(file) {
+  let b;
+  try { b = JSON.parse(await file.text()); } catch { toast('No pude leer el archivo: no es un respaldo válido'); return; }
+  const err = checkBackup(b);
+  if (err) { toast(err); return; }
+  const m = backupSummary(b);
+  const when = m.created && !isNaN(m.created) ? m.created.toLocaleDateString('es-CL') : 'fecha desconocida';
+  if (!confirm(`Respaldo del ${when}: ${m.lessons} lecciones aprobadas, ${m.exercises} ejercicios, ${m.minutes} minutos y ${m.solos} tablaturas.\n\nEsto reemplaza el progreso, los ajustes y las tablaturas de este teléfono. ¿Continuar?`)) return;
+  restoreBackup(b);
+  location.hash = '#/aprender';
+  location.reload();
 }
 
 function changeInstrument(id) {
@@ -892,7 +966,9 @@ function viewSettings() {
       <p class="small">La medición de ida y vuelta toca clics y los busca en la entrada. Conecta la salida a la entrada con un cable (o al equipo USB con retorno). Si solo acercas el parlante al micrófono, el resultado es aproximado.</p>
       <div class="row wrap"><button class="btn b-lat">Medir latencia</button><span class="small lat lat-res"></span></div>
     </div>
-    <div class="card"><h2>Progreso</h2><p class="small">El progreso se guarda solo en este teléfono.</p><button class="btn danger b-reset">Reiniciar progreso</button></div>`;
+    <div class="card"><h2>Progreso y respaldo</h2><p class="small">El progreso, los ajustes y tus tablaturas se guardan solo en este teléfono. Descarga un respaldo y guárdalo fuera (correo, Drive) para recuperarlo si cambias de teléfono o se borran los datos.${settings.lastBackup ? ` Último respaldo: ${esc(settings.lastBackup)}.` : ''}</p>
+      <div class="row wrap"><button class="btn primary b-export">Descargar respaldo</button><label class="btn b-import">Restaurar respaldo<input type="file" class="f-import" accept=".json,application/json,text/plain" hidden></label></div>
+      <p><button class="btn danger b-reset">Reiniciar progreso</button></p></div>`;
   $('.hand', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.hand = b.dataset.h; saveSettings(); $$('.hand button', view).forEach(x => x.classList.toggle('on', x === b)); toast(`Modo ${settings.hand}`); };
   $('.inst', view).onchange = e => changeInstrument(e.target.value);
   $('.frets', view).onchange = e => { settings.frets = Number(e.target.value); saveSettings(); };
@@ -939,6 +1015,8 @@ function viewSettings() {
     e.target.disabled = false;
   };
   const leave = () => cancelLearn();
+  $('.b-export', view).onclick = () => { exportBackup(); route(); };
+  $('.f-import', view).onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importBackup(f); };
   $('.b-reset', view).onclick = () => { if (confirm('¿Borrar todo el progreso de lecciones y ejercicios?')) { resetProgress(); toast('Progreso reiniciado'); } };
   return leave;
 }
@@ -947,15 +1025,20 @@ function viewSettings() {
 function onboarding() {
   if (settings.hand) return;
   const d = document.createElement('div');
+  let exp = 'cero';
   d.className = 'modal';
   d.innerHTML = `<div class="card"><h2>¿Qué tocas?</h2>
     <div class="seg ob-inst">${Object.entries(INSTRUMENTS).map(([k, v]) => `<button data-i="${k}" class="${k === INSTRUMENT ? 'on' : ''}">${esc(v.name)}</button>`).join('')}</div>
+    <h2>¿Ya tocas?</h2>
+    <div class="seg ob-exp"><button data-x="cero" class="on">Empiezo de cero</button><button data-x="toco">Ya toco</button></div>
     <h2>¿Con qué mano?</h2><p>El diapasón y los diagramas se dibujan según tu mano. Puedes cambiar ambas cosas después en Ajustes.</p>
     <div class="row"><button class="btn primary" data-h="diestro">Diestro</button><button class="btn primary" data-h="zurdo">Zurdo</button></div></div>`;
   d.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.i) { settings.instrument = b.dataset.i; setInstrument(b.dataset.i); $$('.ob-inst button', d).forEach(x => x.classList.toggle('on', x === b)); return; }
-    settings.hand = b.dataset.h; saveSettings(); d.remove(); route();
+    if (b.dataset.x) { exp = b.dataset.x; $$('.ob-exp button', d).forEach(x => x.classList.toggle('on', x === b)); return; }
+    settings.hand = b.dataset.h; saveSettings(); d.remove();
+    if (exp === 'toco') location.hash = '#/inicio'; else route();
   };
   document.body.appendChild(d);
 }

@@ -68,3 +68,46 @@ export function unlock(levelId) {
 
 export const mastil = () => (settings.hand === 'zurdo' ? 'derecha' : 'izquierda');
 export const rasgueo = () => (settings.hand === 'zurdo' ? 'izquierda' : 'derecha');
+
+// ---------- Respaldo: exportar e importar todo lo guardado (sin servidor) ----------
+const KSOLOS = 'guitarra.solos.v1';
+const BACKUP_KEYS = [KS, KP, KSOLOS];
+export const BACKUP_APP = 'guitarra';
+
+export function makeBackup() {
+  const data = {};
+  BACKUP_KEYS.forEach(k => { try { const v = JSON.parse(localStorage.getItem(k)); if (v != null) data[k] = v; } catch { /* clave dañada: se omite */ } });
+  return { app: BACKUP_APP, format: 1, created: new Date().toISOString(), data };
+}
+
+const isObj = x => x && typeof x === 'object' && !Array.isArray(x);
+// Revisa un respaldo antes de escribir nada. Devuelve un texto con el problema o null si está bien.
+export function checkBackup(b) {
+  if (!isObj(b) || b.app !== BACKUP_APP) return 'El archivo no es un respaldo de esta app.';
+  if (b.format !== 1) return 'El respaldo es de una versión que esta app no reconoce.';
+  if (!isObj(b.data) || !Object.keys(b.data).length) return 'El respaldo está vacío.';
+  if (Object.keys(b.data).some(k => !BACKUP_KEYS.includes(k))) return 'El respaldo trae datos desconocidos.';
+  const p = b.data[KP];
+  if (p && (!isObj(p) || !isObj(p.lessons || {}) || !isObj(p.exercises || {}) || !Array.isArray(p.unlocked || []) || !Array.isArray(p.days || []))) return 'El progreso del respaldo está dañado.';
+  const s = b.data[KS];
+  if (s && !isObj(s)) return 'Los ajustes del respaldo están dañados.';
+  const so = b.data[KSOLOS];
+  if (so && !Array.isArray(so)) return 'Las tablaturas del respaldo están dañadas.';
+  return null;
+}
+
+// Reemplaza lo guardado por el respaldo (ya revisado). Hay que recargar la app después.
+export function restoreBackup(b) {
+  BACKUP_KEYS.forEach(k => { if (k in b.data) localStorage.setItem(k, JSON.stringify(b.data[k])); });
+}
+
+export function backupSummary(b) {
+  const p = b.data[KP] || {};
+  return {
+    lessons: Object.values(p.lessons || {}).filter(x => x && x.passed).length,
+    exercises: Object.values(p.exercises || {}).filter(x => x && x.done).length,
+    minutes: Math.round(p.minutes || 0),
+    solos: (b.data[KSOLOS] || []).length,
+    created: b.created ? new Date(b.created) : null,
+  };
+}

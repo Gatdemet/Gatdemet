@@ -24,7 +24,10 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
   en vez de las formas CAGED. Afinador, diapasón y detección se ajustan al instrumento. 2 líneas de bajo en 3D.
 - Pedal de control: MIDI por USB (Web MIDI) o pasapáginas Bluetooth (teclas), con asignación por aprendizaje.
 - Monitoreo en vivo (experimental) y medición de latencia de ida y vuelta.
-- Progreso, minutos de práctica y racha guardados en el teléfono.
+- Progreso, minutos de práctica y racha guardados en el teléfono, con respaldo: Ajustes → "Descargar respaldo"
+  (archivo .json con progreso, ajustes y tablaturas) y "Restaurar respaldo". Recordatorio en Aprender cada 30 días.
+- "¿Ya tocas?": al inicio y en Aprender, elige un punto de partida (guitarra: niveles 0, 2, 4 o 7; bajo: 0, 3, 4 o 6)
+  y salta con la prueba de ubicación.
 
 ## Cómo probarla en el computador
     python3 -m http.server 8765

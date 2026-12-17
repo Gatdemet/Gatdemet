@@ -262,3 +262,7 @@ input[type=text] { background: var(--surface2); color: var(--text); border: 1px 
 .cz-v small { opacity: .75; }
 .cz-prog .btn { margin: .15rem .2rem .15rem 0; }
 .cz-diag { margin-top: .4rem; }
+.start-card { display: flex; gap: .8rem; align-items: center; color: var(--text); text-decoration: none; border-color: var(--accent, #e3a04f); }
+.start-list .card .btn { margin-top: .4rem; }
+.backup-tip { border-left: 3px solid var(--accent, #e3a04f); }
+.ob-exp { margin-bottom: .6rem; }
