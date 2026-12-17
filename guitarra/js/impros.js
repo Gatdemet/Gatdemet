@@ -164,12 +164,45 @@ export function viewImpros(view) {
         <small class="muted">${esc(fmtDate(t.id))} · ${esc(t.scLabel || '')}${t.dur ? ` · ${mmss(t.dur)}` : ''}</small>
         <p class="small">${s.notes || 0} notas · ${pct(s.inPct || 0)} en la escala o el acorde · ${s.hits || 0}/${s.judged || 0} compases empezando en nota del acorde</p>
         ${audio || '<p class="small muted">Sin audio (este teléfono no permitió grabar sonido); se guardaron las notas.</p>'}
-        <div class="row wrap">${conv}<button class="btn sm danger b-del" data-id="${esc(t.id)}">Eliminar</button></div>
+        <div class="row wrap">${t.audio && !isBass() ? `<button class="btn sm b-vid" data-id="${esc(t.id)}">📤 Compartir video</button>` : ''}${conv}<button class="btn sm danger b-del" data-id="${esc(t.id)}">Eliminar</button></div>
+        <div class="vid-box"></div>
       </div>`;
     }).join('') + (isPro() || isBass() ? '' : `<p class="small muted">Convertir una improvisación en tablatura es parte del desbloqueo completo.</p>`);
   };
+  let job = null; // video en preparación
+  const videos = new Map(); // id → File ya generado
+  async function makeVid(id, box) {
+    const sv = await import('./sharevideo.js');
+    if (!sv.canMakeVideo()) { box.innerHTML = '<p class="small warn">Este navegador no permite generar video. En Chrome para Android sí se puede.</p>'; return; }
+    if (job) { toast('Ya se está generando un video'); return; }
+    const t = await getTake(id);
+    box.innerHTML = `<p class="small">Generando video… <b class="v-pct">0 %</b> (tarda lo mismo que dura la grabación)</p><div class="vprog"><i></i></div><button class="btn sm b-vcancel">Cancelar</button>`;
+    job = sv.makeVideo(t, { onProgress: p => { const el = $('.v-pct', box); if (el) { el.textContent = `${Math.round(p * 100)} %`; $('.vprog i', box).style.width = `${p * 100}%`; } } });
+    $('.b-vcancel', box).onclick = () => { job?.abort(); box.dataset.cancel = '1'; };
+    try {
+      const v = await job.promise;
+      if (box.dataset.cancel) { delete box.dataset.cancel; box.innerHTML = ''; return; }
+      const d = new Date(Number(t.id.replace(/\D/g, '')));
+      const file = new File([v.blob], `improvisacion-${d.toISOString().slice(0, 10)}.${v.ext}`, { type: v.mime });
+      videos.set(id, file);
+      const u = URL.createObjectURL(v.blob); urls.push(u);
+      const canShare = !!navigator.canShare?.({ files: [file] });
+      box.innerHTML = `<video controls playsinline src="${u}"></video>
+        <div class="row wrap">${canShare ? `<button class="btn sm primary b-share" data-id="${esc(id)}">📤 Compartir</button>` : ''}<a class="btn sm" href="${u}" download="${esc(file.name)}">⬇ Descargar</a></div>
+        <p class="small muted">${/mp4a/.test(v.codecs) ? 'Video MP4 vertical (9:16), H.264 con audio AAC.' : v.ext === 'mp4' ? 'Video MP4 vertical (9:16), con audio Opus porque este teléfono no graba AAC: si una red social lo rechaza, compártelo por WhatsApp o descárgalo.' : 'Este teléfono generó el video en WebM: algunas redes sociales podrían no aceptarlo; prueba compartirlo o descárgalo.'}${v.truncated ? ` Se usaron los primeros ${Math.round(v.seconds)} segundos.` : ''}${canShare ? '' : ' Este navegador no permite compartir archivos directamente: descárgalo y súbelo desde la galería.'}</p>`;
+    } catch (err) {
+      box.innerHTML = `<p class="small warn">No se pudo generar el video: ${esc(err.message || String(err))}</p>`;
+    } finally { job = null; }
+  }
   view.onclick = async e => {
-    const del = e.target.closest('.b-del'), tab = e.target.closest('.b-tab');
+    const del = e.target.closest('.b-del'), tab = e.target.closest('.b-tab'), vid = e.target.closest('.b-vid'), sh = e.target.closest('.b-share');
+    if (vid) { makeVid(vid.dataset.id, vid.closest('.impro').querySelector('.vid-box')); return; }
+    if (sh) {
+      const f = videos.get(sh.dataset.id);
+      try { await navigator.share({ files: [f], title: 'Mi improvisación', text: 'Mi improvisación sobre una pista 🎸' }); }
+      catch (err) { if (err?.name !== 'AbortError') toast('No se pudo compartir: descárgalo y súbelo desde la galería'); }
+      return;
+    }
     if (del) {
       if (!confirm('¿Eliminar esta grabación?')) return;
       await deleteTake(del.dataset.id); toast('Grabación eliminada'); draw();
@@ -184,6 +217,6 @@ export function viewImpros(view) {
     }
   };
   draw();
-  return () => { view.onclick = null; urls.forEach(u => URL.revokeObjectURL(u)); };
+  return () => { job?.abort(); view.onclick = null; urls.forEach(u => URL.revokeObjectURL(u)); };
 }
 

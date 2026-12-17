@@ -281,3 +281,6 @@ div.locked .lk { font-size: 1.1rem; }
 .pro-list li { margin: .25rem 0; }
 .impro audio { width: 100%; margin: .4rem 0; }
 .impro .row { margin-top: .3rem; }
+.impro video { width: 100%; max-height: 70vh; background: #000; border-radius: 8px; margin: .4rem 0; }
+.vprog { height: 8px; background: var(--line, #333); border-radius: 4px; overflow: hidden; margin: .3rem 0; }
+.vprog i { display: block; height: 100%; width: 0; background: var(--accent, #e3a04f); }

@@ -220,7 +220,7 @@ export function viewJam(view) {
     const rec = {
       id: `t${Date.now()}`, ...t.meta, bpm: metro.bpm, bars, chords, sel: scaleSel(state.key, p.scales[state.sc] || p.scales[0]),
       form: r.boxRootPc != null ? state.form : null, boxRootPc: r.boxRootPc ?? null,
-      score: jamScore({ notes, inScale, hits, judged }), notes: t.notes, dur: Math.round(bars * 4 * t.spb),
+      score: jamScore({ notes, inScale, hits, judged }), notes: t.notes, lead: t.rec ? +t.lead.toFixed(3) : null, dur: Math.round(bars * 4 * t.spb),
     };
     const save = audio => {
       try { out().disconnect(t.dest); } catch { /* ya desconectado */ }
@@ -271,7 +271,7 @@ export function viewJam(view) {
     metro.bpm = state.bpm;
     if (listening && state.rec) startTake();
     metro.start();
-    if (take) { take.t0 = metro.next + 4 * take.spb; take.rec?.start(1000); }
+    if (take) { take.t0 = metro.next + 4 * take.spb; take.rec?.start(1000); take.lead = take.t0 - ac().currentTime; }
     $('.tempo', view).disabled = true;
     $('.b-go', view).textContent = '■ Detener';
   };
