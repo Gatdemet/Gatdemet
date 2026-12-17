@@ -33,6 +33,7 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
 - "¿Ya tocas?": al inicio y en Aprender, elige un punto de partida (guitarra: niveles 0, 2, 4 o 7; bajo: 0, 3, 4 o 6)
   y salta con la prueba de ubicación.
 - Improvisar sobre pistas (`#/pistas`, gratis, solo guitarra): 8 progresiones (blues, blues menor, pop, balada, rock en menor, cadencia andaluza, vamp dórico, ii–V–I) en cualquier tonalidad; el diapasón marca la escala y enciende en naranja las notas del acorde que suena; con "Escuchar y medir" cuenta notas, % dentro de la escala o del acorde y compases que empiezan en nota del acorde, y guarda el mejor resultado por progresión.
+- Mis improvisaciones (`#/impros`): con "Guardar grabación", cada toma sobre una pista guarda el audio (pista + guitarra) y las notas detectadas, solo en el teléfono (IndexedDB; no entra en el respaldo). Con el desbloqueo, una toma se convierte en tablatura (semicorcheas, digitación que prefiere la forma usada) en "Mis tablaturas", alineada con los acordes de la pista.
 - Desbloqueo completo (pago único con Google Play, solo en la app Android): pantalla `#/desbloquear` con precio,
   compra y "Restaurar compra". Gratis: niveles, herramientas, diapasón por nota con formas de la pentatónica,
   la forma CAGED E, la semana 1 del plan y un solo 3D de muestra. De pago: modos, las demás formas CAGED, acordes

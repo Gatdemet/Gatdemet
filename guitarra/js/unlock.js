@@ -33,7 +33,7 @@ export const canSolo = id => isPro() || FREE_SOLOS.includes(id);
 export const FREE_LIST = [
   'Niveles con lecciones y ejercicios que escuchan lo que tocas (micrófono o interfaz USB)',
   'Afinador, metrónomo y diccionario de acordes (arpegios en bajo)',
-  'Improvisar sobre pistas (guitarra): 8 progresiones en cualquier tonalidad, con escucha y puntaje',
+  'Improvisar sobre pistas (guitarra): 8 progresiones en cualquier tonalidad, con escucha, puntaje y grabación en "Mis improvisaciones"',
   'Diapasón con escalas por nota y las 5 formas de la pentatónica',
   'Una forma CAGED completa (la forma E)',
   'Semana 1 del plan "Improvisa sobre un blues en 4 semanas"',
@@ -45,7 +45,7 @@ export const PRO_LIST = [
   'Las 5 formas CAGED y la vista de todas juntas',
   'Los acordes de la tonalidad que caben en cada forma CAGED, con progresiones',
   'Comparar dos escalas sobre el mástil',
-  'Todos los solos en 3D y tus propias tablaturas',
+  'Todos los solos en 3D, tus propias tablaturas y convertir tus improvisaciones en tablatura',
   'Semanas 2 a 4 del plan y el desafío final que te escucha',
   'En bajo: arpegios de la tonalidad sobre el diapasón, todas las líneas en 3D y tus tablaturas',
 ];

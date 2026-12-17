@@ -4,10 +4,11 @@
 import { CHORD_TYPES, SCALES, bestTonic, chordName, chordSpec, isBass, midiAt, mod, noteName, NS, pentBox, resolveSelection, specMidis, spellScale } from './theory.js';
 import { mountFretboard } from './fretboard.js';
 import { input, Stabilizer } from './pitch.js';
-import { playChord, playNote } from './audio.js';
+import { ac, out, playChord, playNote } from './audio.js';
 import { Metronome } from './metronome.js';
 import { settings, progress, saveProgress, today } from './store.js';
 import { $, esc, noteLabel, scaleMarks } from './ui.js';
+import { saveTake, recMime, askPersist } from './impros.js';
 
 const nn = n => noteName(n, settings.notation);
 // c(semitonos desde la tónica, tipo, compases)
@@ -52,7 +53,9 @@ export function jamScore({ notes, inScale, hits, judged }) {
   return { notes, inPct: notes ? inScale / notes : 0, landPct: judged ? hits / judged : 0, hits, judged };
 }
 
-const state = { prog: 'blues', key: 9, sc: 0, form: 0, bpm: 80, listen: true, click: false };
+const state = { prog: 'blues', key: 9, sc: 0, form: 0, bpm: 80, listen: true, click: false, rec: true };
+// Retardo aproximado entre que suena la nota y que la detección la confirma (ventana de análisis + 3 lecturas iguales).
+const DETECT_LAG = 0.13;
 const pct = x => `${Math.round(x * 100)} %`;
 const keyLabel = (pc, p) => `${nn(bestTonic(pc, p.minor ? SCALES.menor : SCALES.mayor))}${p.dom ? '' : p.minor ? ' menor' : ' mayor'}`;
 
@@ -64,6 +67,7 @@ export function viewJam(view) {
   const offs = [];
   const metro = new Metronome();
   const st = new Stabilizer(3);
+  let take = null; // grabación en curso: { t0 (hora de audio del compás 1), spb, notes, rec, chunks, dest }
   let bar = -1, running = false, listening = false, notes = 0, inScale = 0, hits = 0, judged = 0, windowOpen = false, lastNote = null, gap = true;
   const P = () => PROGS.find(p => p.id === state.prog);
 
@@ -76,10 +80,12 @@ export function viewJam(view) {
     <div class="row wrap"><button class="btn primary b-go" data-pedal="toggle">▶ Tocar pista</button>
       <label>Tempo <select class="tempo">${[60, 70, 75, 80, 85, 90, 100, 110, 120].map(b => `<option ${b === state.bpm ? 'selected' : ''}>${b}</option>`).join('')}</select> BPM</label>
       <label class="chk"><input type="checkbox" class="c-click" ${state.click ? 'checked' : ''}> Clic</label>
-      <label class="chk"><input type="checkbox" class="c-listen" ${state.listen ? 'checked' : ''}> 🎤 Escuchar y medir</label></div>
+      <label class="chk"><input type="checkbox" class="c-listen" ${state.listen ? 'checked' : ''}> 🎤 Escuchar y medir</label>
+      <label class="chk"><input type="checkbox" class="c-rec" ${state.rec ? 'checked' : ''} ${state.listen ? '' : 'disabled'}> ⏺ Guardar grabación</label></div>
     <div class="heard muted"></div>
     <div class="jam-res"></div>
-    <p class="muted small">Con "Escuchar y medir", la app cuenta tus notas, cuántas caen en la escala o en el acorde, y cuántos compases empiezas en una nota del acorde (en el primer medio compás). Usa audífonos o la entrada USB: si la pista sale por el parlante, el micrófono también la escucha.</p>`;
+    <p class="small"><a href="#/impros">🎧 Mis improvisaciones ›</a></p>
+    <p class="muted small">Con "Escuchar y medir", la app cuenta tus notas, cuántas caen en la escala o en el acorde, y cuántos compases empiezas en una nota del acorde (en el primer medio compás). Usa audífonos o la entrada USB: si la pista sale por el parlante, el micrófono también la escucha. "Guardar grabación" guarda el audio (pista y guitarra) y las notas en este teléfono, en "Mis improvisaciones".</p>`;
 
   const fb = mountFretboard($('.fbwrap', view), { frets: settings.frets, hand: settings.hand, marks: [], onTap: (s, f) => playNote(midiAt(s, f)) });
 
@@ -157,9 +163,11 @@ export function viewJam(view) {
     if (!running) return;
     running = false; metro.stop();
     offs.forEach(f => f()); offs.length = 0;
+    if (take) finishTake();
     if (listening) { input.stop(); showResult(); }
     listening = false;
     $('.b-go', view).textContent = '▶ Tocar pista';
+    $('.tempo', view).disabled = false;
     if (msg != null) $('.heard', view).textContent = msg;
     bar = -1; draw();
   }
@@ -177,13 +185,61 @@ export function viewJam(view) {
     const tip = r.inPct < 0.8 ? 'Quédate dentro de las notas marcadas: todavía se escapan varias.' : r.landPct < 0.5 ? 'Apunta a una nota naranja justo cuando cambia el acorde.' : 'Muy bien: sube el tempo o prueba otra forma.';
     $('.jam-res', view).innerHTML = `<div class="card"><b>Resultado</b> · ${esc(p.name)} en ${esc(keyLabel(state.key, p))} a ${metro.bpm} BPM
       <p class="small">${r.notes} notas · ${pct(r.inPct)} dentro de la escala o del acorde · ${r.hits}/${r.judged} compases empezando en nota del acorde${better && r.notes >= 10 && prev ? ' · <b>¡tu mejor resultado en esta progresión!</b>' : ''}</p>
-      <p class="small muted">${tip}</p></div>`;
+      <p class="small muted">${tip}</p><p class="small jam-saved"></p></div>`;
   }
   function restart() { stop(''); controls(); draw(true); }
 
+  // ---------- Grabación ----------
+  function startTake() {
+    const p = P(), c = ac();
+    take = { notes: [], chunks: [], rec: null, dest: null, spb: 60 / metro.bpm, t0: 0, open: null };
+    const mime = recMime();
+    if (mime != null) {
+      try {
+        const dest = c.createMediaStreamDestination();
+        out().connect(dest);
+        input.src?.connect(dest);
+        const rec = new MediaRecorder(dest.stream, mime ? { mimeType: mime } : undefined);
+        rec.ondataavailable = e => { if (e.data?.size) take?.chunks.push(e.data); };
+        Object.assign(take, { dest, rec, mime: rec.mimeType || mime });
+      } catch { take.rec = null; }
+    }
+    take.meta = { prog: p.id, progName: p.name, key: state.key, keyName: keyLabel(state.key, p), sc: state.sc, scLabel: (p.scales[state.sc] || p.scales[0]).label };
+    askPersist();
+  }
+  // Pulso (desde el compás 1) en que sonó la nota, tal como la oyó quien toca.
+  const beatNow = () => (ac().currentTime - DETECT_LAG - (ac().outputLatency || ac().baseLatency || 0) - take.t0) / take.spb;
+  function noteOn(m) { const b = beatNow(); noteOff(b); take.open = { b, m }; }
+  function noteOff(b = beatNow()) { const o = take.open; if (!o) return; take.open = null; if (o.b > -0.25) take.notes.push({ b: +o.b.toFixed(3), d: +Math.max(0.1, b - o.b).toFixed(3), m: o.m }); }
+  function finishTake() {
+    noteOff();
+    const t = take; take = null;
+    const p = P();
+    const r = sel(), bars = Math.max(1, bar + 1);
+    const chords = [...Array(bars).keys()].map(i => { const b = barAt(i); return chordName(chordPc(state.key, b), b.t, 'americana'); });
+    const rec = {
+      id: `t${Date.now()}`, ...t.meta, bpm: metro.bpm, bars, chords, sel: scaleSel(state.key, p.scales[state.sc] || p.scales[0]),
+      form: r.boxRootPc != null ? state.form : null, boxRootPc: r.boxRootPc ?? null,
+      score: jamScore({ notes, inScale, hits, judged }), notes: t.notes, dur: Math.round(bars * 4 * t.spb),
+    };
+    const save = audio => {
+      try { out().disconnect(t.dest); } catch { /* ya desconectado */ }
+      try { input.src?.disconnect(t.dest); } catch { /* sin entrada */ }
+      if (!rec.notes.length && !notes) return;
+      saveTake({ ...rec, audio: audio || null, mime: audio ? t.mime : null })
+        .then(() => { const el = $('.jam-saved', view); if (el) el.innerHTML = `✓ Grabación guardada en <a href="#/impros">Mis improvisaciones</a>.`; })
+        .catch(() => { const el = $('.jam-saved', view); if (el) el.textContent = 'No se pudo guardar la grabación (¿falta espacio?).'; });
+    };
+    if (t.rec && t.rec.state !== 'inactive') {
+      t.rec.onstop = () => save(t.chunks.length ? new Blob(t.chunks, { type: t.mime || 'audio/webm' }) : null);
+      try { t.rec.stop(); } catch { save(null); }
+    } else save(null);
+  }
+
   $('.tempo', view).onchange = e => { state.bpm = Number(e.target.value); metro.bpm = state.bpm; };
   $('.c-click', view).onchange = e => { state.click = e.target.checked; if (running && bar >= 0) metro.mute = !state.click; };
-  $('.c-listen', view).onchange = e => { state.listen = e.target.checked; };
+  $('.c-listen', view).onchange = e => { state.listen = e.target.checked; $('.c-rec', view).disabled = !state.listen; };
+  $('.c-rec', view).onchange = e => { state.rec = e.target.checked; };
   $('.b-go', view).onclick = async () => {
     if (running) { stop(''); return; }
     $('.jam-res', view).innerHTML = '';
@@ -199,9 +255,10 @@ export function viewJam(view) {
       offs.push(input.on(res => {
         if (!running || bar < 0) return;
         const m = st.push(res);
-        if (m == null) { if (!res) gap = true; return; }
+        if (m == null) { if (!res) { gap = true; if (take) noteOff(); } return; }
         if (m === lastNote && !gap) return; // la misma nota sostenida
         lastNote = m; gap = false; notes++;
+        if (take) noteOn(m);
         const pc = mod(m, 12);
         if (allowedNow(pc)) inScale++;
         if (windowOpen) { if (tonesOf(state.key, barAt(bar)).includes(pc)) hits++; judged++; windowOpen = false; }
@@ -212,7 +269,10 @@ export function viewJam(view) {
     running = true;
     metro.mute = false;
     metro.bpm = state.bpm;
+    if (listening && state.rec) startTake();
     metro.start();
+    if (take) { take.t0 = metro.next + 4 * take.spb; take.rec?.start(1000); }
+    $('.tempo', view).disabled = true;
     $('.b-go', view).textContent = '■ Detener';
   };
   controls(); draw(true);

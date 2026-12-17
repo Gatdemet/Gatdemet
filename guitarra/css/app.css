@@ -279,3 +279,5 @@ div.locked { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; pa
 div.locked .grow { flex: 1 1 12rem; }
 div.locked .lk { font-size: 1.1rem; }
 .pro-list li { margin: .25rem 0; }
+.impro audio { width: 100%; margin: .4rem 0; }
+.impro .row { margin-top: .3rem; }

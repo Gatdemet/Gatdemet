@@ -144,7 +144,7 @@ const TAB_LINE = /^\s*([A-Ga-g][#b]?)?\s*[|:]?([-0-9|hpbr\/\\~x.()<>^v ]*[-|][-0
  * Lee una tablatura de N líneas (una por cuerda del instrumento) (1ª cuerda arriba). Admite varios sistemas seguidos.
  * charsPerBeat: caracteres de la tablatura que equivalen a un pulso (no hay ritmo en las tablaturas de texto).
  */
-export function parseTab(text, charsPerBeat = 4, nLines = OPEN_MIDI.length) {
+export function parseTab(text, charsPerBeat = 4, nLines = OPEN_MIDI.length, trimStart = true) {
   const rows = text.replace(/\t/g, '    ').split(/\r?\n/);
   const blocks = [];
   let cur = [];
@@ -173,7 +173,8 @@ export function parseTab(text, charsPerBeat = 4, nLines = OPEN_MIDI.length) {
     offset += len;
   }
   notes.sort((a, b) => a.t - b.t || a.s - b.s);
-  const t0 = Math.floor(notes[0].t);
+  // Se quita el silencio inicial, salvo en las tablaturas que vienen de una improvisación (van alineadas con los acordes).
+  const t0 = trimStart ? Math.floor(notes[0].t) : 0;
   notes.forEach(n => { n.t -= t0; });
   const times = [...new Set(notes.map(n => n.t))];
   notes.forEach(n => {
@@ -223,7 +224,7 @@ export function saveUserSolos(list) { localStorage.setItem(KEY, JSON.stringify(l
 
 // Arma un solo reproducible a partir de lo guardado.
 export function buildUserSolo(u) {
-  const notes = parseTab(u.tab, u.cpb || 4, u.lines || 6);
+  const notes = parseTab(u.tab, u.cpb || 4, u.lines || 6, !u.keepStart);
   if (!notes.length) throw new Error('La tablatura no tiene notas para este instrumento.');
   const chords = u.chords ? parseChords(u.chords) : [];
   const sel = u.sel || { by: 'nota', tonicPc: 9, scaleId: 'pent_menor' };
