@@ -4,9 +4,28 @@
 export const LATIN = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
 export const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
 export const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
-// Índice de cuerda: 0 = 6ª (Mi grave) … 5 = 1ª (Mi aguda). Afinación estándar en MIDI.
+// Instrumentos. Índice de cuerda: 0 = la más grave. Afinación estándar en MIDI (altura real:
+// el bajo suena una octava bajo la guitarra; Mi grave del bajo = MIDI 28 = 41,2 Hz).
+export const INSTRUMENTS = {
+  guitarra: { name: 'Guitarra', short: 'Guitarra', open: [40, 45, 50, 55, 59, 64] },
+  bajo4: { name: 'Bajo de 4 cuerdas', short: 'Bajo 4', open: [28, 33, 38, 43] },
+  bajo5: { name: 'Bajo de 5 cuerdas', short: 'Bajo 5', open: [23, 28, 33, 38, 43] },
+};
+// Estos arreglos se modifican en su lugar al cambiar de instrumento (los módulos los comparten).
 export const OPEN_MIDI = [40, 45, 50, 55, 59, 64];
 export const STRING_LABEL = ['6ª', '5ª', '4ª', '3ª', '2ª', '1ª'];
+export let INSTRUMENT = 'guitarra';
+export function setInstrument(id) {
+  if (!INSTRUMENTS[id]) id = 'guitarra';
+  const o = INSTRUMENTS[id].open;
+  OPEN_MIDI.length = 0; OPEN_MIDI.push(...o);
+  STRING_LABEL.length = 0; STRING_LABEL.push(...o.map((_, i) => `${o.length - i}ª`));
+  INSTRUMENT = id;
+}
+export const NS = () => OPEN_MIDI.length;
+export const isBass = () => INSTRUMENT !== 'guitarra';
+// Índice de la cuerda cuya nota al aire es el MIDI dado (p. ej. 28 = Mi del bajo), o -1.
+export const stringOf = openMidi => OPEN_MIDI.indexOf(openMidi);
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 
 export const mod = (n, m) => ((n % m) + m) % m;
@@ -274,7 +293,7 @@ export function scalePosition(tonicPc, intervals, startFret = null, octaves = 2)
   const out = [];
   let s = 0;
   for (const m of midis) {
-    while (s < 5 && m - OPEN_MIDI[s] > r + 3) s++;
+    while (s < NS() - 1 && m - OPEN_MIDI[s] > r + 3) s++;
     out.push({ s, f: m - OPEN_MIDI[s], midi: m });
   }
   return out;

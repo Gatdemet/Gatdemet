@@ -1,6 +1,6 @@
 // Reproductor de solos en 3D: mástil en perspectiva y notas que avanzan hacia el traste.
-import { STRING_LABEL, chordName, chordSpec, mod, noteName, resolveSelection, specMidis, spellPc, MODES, SCALES, latin } from './theory.js';
-import { BUILTIN_SOLOS, buildUserSolo, formOf, loadUserSolos, parseChords, parseTab, saveUserSolos } from './solos.js';
+import { NS, OPEN_MIDI, STRING_LABEL, INSTRUMENT, INSTRUMENTS, isBass, chordName, chordSpec, mod, noteName, resolveSelection, specMidis, spellPc, MODES, SCALES, latin } from './theory.js';
+import { BUILTIN_SOLOS, buildUserSolo, fitsInstrument, notesFor, formOf, loadUserSolos, parseChords, parseTab, saveUserSolos } from './solos.js';
 import { ac, click, playChord, playNote } from './audio.js';
 import { input, Stabilizer } from './pitch.js';
 import { settings, recordExercise } from './store.js';
@@ -13,17 +13,19 @@ function getSolo(id) {
   const b = BUILTIN_SOLOS.find(s => s.id === id);
   if (b) return b;
   const u = loadUserSolos().find(s => s.id === id);
-  return u ? buildUserSolo(u) : null;
+  try { return u ? buildUserSolo(u) : null; } catch { return null; }
 }
 
 // ---------- Lista de solos ----------
 export function viewSolos(view) {
-  const users = loadUserSolos();
+  const users = loadUserSolos().filter(u => fitsInstrument(u, INSTRUMENT));
+  const builtins = BUILTIN_SOLOS.filter(s => fitsInstrument(s, INSTRUMENT));
   view.innerHTML = `
-    <h1>Solos en 3D</h1>
+    <h1>${isBass() ? 'Líneas de bajo en 3D' : 'Solos en 3D'}</h1>
+    <p class="muted small">Instrumento: ${esc(INSTRUMENTS[INSTRUMENT].name)} (se cambia en Ajustes).</p>
     <p class="lead">Las notas vienen hacia ti por el mástil y se encienden en su traste cuando debes tocarlas.</p>
     <h2>Solos de ejemplo</h2>
-    <div class="list">${BUILTIN_SOLOS.map(s => `<a class="item" href="#/solo/${s.id}"><span class="grow"><b>${esc(s.title)}</b><br><small class="muted">${esc(s.level)} · ${s.bpm} BPM · ${s.chords.length} compases</small></span><span class="muted">›</span></a>`).join('')}</div>
+    <div class="list">${builtins.map(s => `<a class="item" href="#/solo/${s.id}"><span class="grow"><b>${esc(s.title)}</b><br><small class="muted">${esc(s.level)} · ${s.bpm} BPM · ${s.chords.length} compases</small></span><span class="muted">›</span></a>`).join('')}</div>
     <p class="muted small">Solos compuestos para esta app, ligados a los niveles.</p>
     <h2>Mis tablaturas</h2>
     <div class="list">${users.length ? users.map(u => `<div class="item"><a class="grow" href="#/solo/${esc(u.id)}"><b>${esc(u.title || 'Mi tablatura')}</b><br><small class="muted">${u.bpm || 80} BPM</small></a><a class="btn sm" href="#/soloedit/${esc(u.id)}">Editar</a></div>`).join('') : '<p class="muted small">Aún no tienes tablaturas.</p>'}</div>
@@ -34,7 +36,7 @@ export function viewSolos(view) {
 export function viewSoloEdit(view, id) {
   const list = loadUserSolos();
   const isNew = id === 'nuevo';
-  const u = isNew ? { id: `u${Date.now()}`, title: '', bpm: 80, cpb: 4, tab: '', chords: '', sel: { by: 'nota', tonicPc: 9, scaleId: 'pent_menor' } } : list.find(x => x.id === id);
+  const u = isNew ? { id: `u${Date.now()}`, inst: INSTRUMENT, lines: NS(), title: '', bpm: 80, cpb: 4, tab: '', chords: '', sel: { by: 'nota', tonicPc: 9, scaleId: 'pent_menor' } } : list.find(x => x.id === id);
   if (!u) { location.hash = '#/solos'; return; }
   const tonicOpts = [...Array(12).keys()].map(pc => `<option value="${pc}" ${u.sel.tonicPc === pc ? 'selected' : ''}>${esc(nn(spellPc(pc, [1, 3, 6, 8, 10].includes(pc) ? 'flat' : 'sharp')))}</option>`).join('');
   const scaleVal = u.sel.by === 'modo' ? `modo:${u.sel.modeIdx}` : u.sel.scaleId;
@@ -45,7 +47,7 @@ export function viewSoloEdit(view, id) {
     <h1>${isNew ? 'Nueva tablatura' : 'Editar tablatura'}</h1>
     <div class="card form">
       <label class="fld"><span>Nombre</span><input type="text" class="t-title" value="${esc(u.title)}" placeholder="Mi solo"></label>
-      <label class="fld"><span>Tablatura (6 líneas, 1ª cuerda arriba)</span><textarea class="t-tab" rows="9" spellcheck="false" placeholder="e|-----5-8-----|&#10;B|---5-----8---|&#10;G|-7-----------|&#10;D|-------------|&#10;A|-------------|&#10;E|-------------|">${esc(u.tab)}</textarea></label>
+      <label class="fld"><span>Tablatura (${u.lines || 6} líneas, 1ª cuerda arriba)</span><textarea class="t-tab" rows="9" spellcheck="false" placeholder="${(u.lines || 6) === 6 ? 'e|-----5-8-----|&#10;B|---5-----8---|&#10;G|-7-----------|&#10;D|-------------|&#10;A|-------------|&#10;E|-------------|' : (u.lines === 5 ? 'G|-------------|&#10;D|-----5-7-----|&#10;A|-5-7---------|&#10;E|-------------|&#10;B|-------------|' : 'G|-------------|&#10;D|-----5-7-----|&#10;A|-5-7---------|&#10;E|-------------|')}">${esc(u.tab)}</textarea></label>
       <div class="row wrap">
         <label class="fld"><span>BPM</span><input type="number" class="t-bpm" min="40" max="220" value="${u.bpm}"></label>
         <label class="fld"><span>Caracteres por pulso</span><input type="number" class="t-cpb" min="1" max="16" value="${u.cpb}"></label>
@@ -74,7 +76,7 @@ export function viewSoloEdit(view, id) {
   $('.b-save', view).onclick = () => {
     const v = read();
     try {
-      const notes = parseTab(v.tab, v.cpb);
+      const notes = parseTab(v.tab, v.cpb, v.lines || 6);
       if (v.chords) parseChords(v.chords);
       const all = loadUserSolos().filter(x => x.id !== v.id);
       all.push(v); saveUserSolos(all);
@@ -92,9 +94,9 @@ export function viewSoloEdit(view, id) {
 // ---------- Reproductor ----------
 export function viewSolo(view, id) {
   const solo = getSolo(id);
-  if (!solo) { location.hash = '#/solos'; return; }
+  if (!solo || !fitsInstrument(solo, INSTRUMENT)) { location.hash = '#/solos'; return; }
   const r = resolveSelection(solo.sel);
-  const notes = solo.notes.map(n => ({ ...n, hit: false, played: false }));
+  const notes = notesFor(solo).map(n => ({ ...n, hit: false, played: false }));
   const totalBeats = Math.max(...notes.map(n => n.t + n.d), solo.chords.length * 4);
   const bars = Math.ceil(totalBeats / 4);
   const barOpts = [...Array(bars).keys()].map(b => `<option value="${b}">${b + 1}</option>`).join('');
@@ -125,7 +127,7 @@ export function viewSolo(view, id) {
       <button class="btn b-mic">🎤 Escuchar</button>
     </div>
     <div class="heard muted small"></div>
-    <p class="muted small">Colores por cuerda: ${[5, 4, 3, 2, 1, 0].map(s => `<span class="sw" style="background:${STRING_COLORS[s]}"></span>${STRING_LABEL[s]}`).join(' ')}. El número dentro de la nota es la etiqueta elegida; el traste siempre se ve bajo el mástil.</p>`;
+    <p class="muted small">Colores por cuerda: ${[...OPEN_MIDI.keys()].reverse().map(s => `<span class="sw" style="background:${STRING_COLORS[s]}"></span>${STRING_LABEL[s]}`).join(' ')}. El número dentro de la nota es la etiqueta elegida; el traste siempre se ve bajo el mástil.</p>`;
   $('.lp-b', view).value = String(bars - 1);
 
   const canvas = $('.s3d', view), ctx2 = canvas.getContext('2d');
@@ -183,18 +185,18 @@ export function viewSolo(view, id) {
       if (b % 4 === 0 && b >= 0) { c.fillStyle = 'rgba(227,160,79,.8)'; c.font = '11px sans-serif'; c.fillText(String(b / 4 + 1), Math.min(xa, xb) - 16, ya + 4); }
     }
     // Mástil (plano frontal, Z = 0).
-    const [bx1, by1] = P(Math.max(0, f0), Ys(5) + 0.3, 0), [bx2, by2] = P(f1, Ys(0) - 0.3, 0);
+    const [bx1, by1] = P(Math.max(0, f0), Ys(NS() - 1) + 0.3, 0), [bx2, by2] = P(f1, Ys(0) - 0.3, 0);
     c.fillStyle = 'rgba(58,42,28,.92)';
     c.fillRect(Math.min(bx1, bx2), by1, Math.abs(bx2 - bx1), by2 - by1);
     for (let f = f0; f <= f1; f++) {
-      const [x, ya] = P(f, Ys(5) + 0.3, 0), [, yb] = P(f, Ys(0) - 0.3, 0);
+      const [x, ya] = P(f, Ys(NS() - 1) + 0.3, 0), [, yb] = P(f, Ys(0) - 0.3, 0);
       c.strokeStyle = f === 0 ? '#efe8da' : '#b9b3a8'; c.lineWidth = f === 0 ? 5 : 2;
       c.beginPath(); c.moveTo(x, ya); c.lineTo(x, yb); c.stroke();
       if (f > 0) { const [xc, yc] = P(f - 0.5, Ys(0) - 0.3, 0); c.fillStyle = '#8b93a1'; c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillText(String(f), xc, yc + 16); }
     }
-    for (let s = 0; s < 6; s++) {
+    for (let s = 0; s < NS(); s++) {
       const [xa, y] = P(f0, Ys(s), 0), [xb] = P(f1, Ys(s), 0);
-      c.strokeStyle = '#d8d2c4'; c.lineWidth = 0.8 + (5 - s) * 0.35;
+      c.strokeStyle = '#d8d2c4'; c.lineWidth = 0.8 + (NS() - 1 - s) * 0.35;
       c.beginPath(); c.moveTo(xa, y); c.lineTo(xb, y); c.stroke();
     }
     // Notas sonando (destello en el mástil).
@@ -242,7 +244,7 @@ export function viewSolo(view, id) {
     const chd = chordAt(beat);
     $('.h-chord', view).textContent = chd ? chordName(chd.pc, chd.type, settings.notation) : '';
     const cur = notes.find(n => n.t >= st.pos - 0.1) || notes[notes.length - 1];
-    const k = cur ? formOf(cur.s, cur.f, solo.boxRoot) : null;
+    const k = cur && !isBass() ? formOf(cur.s, cur.f, solo.boxRoot) : null;
     $('.h-form', view).textContent = k != null ? `Forma ${k + 1}` : '';
     $('.h-score', view).textContent = $('.det', view).value !== 'off' ? `✓ ${st.hits}/${st.judged}` : '';
   }

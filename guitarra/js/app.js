@@ -1,10 +1,11 @@
 // Aplicación principal: navegación y pantallas.
 import {
   CHORDS, MODES, SCALES, bestTonic, chordLabel, chordMidis, midiAt, mod, noteName, latin, letter,
-  resolveSelection, spellPc, OPEN_MIDI, STRING_LABEL, pentBox, CAGED, CAGED_TO_BOX, cagedShape, chordVoicings,
+  resolveSelection, spellPc, OPEN_MIDI, STRING_LABEL, NS, INSTRUMENTS, INSTRUMENT, setInstrument, isBass, pentBox, CAGED, CAGED_TO_BOX, cagedShape, chordVoicings,
   chordSpec, chordName, specMidis, CHORD_TYPES, scalePosition, diatonicChord, modeScale, spellScale,
 } from './theory.js';
 import { LEVELS, findLesson, findExercise } from './content.js';
+import { LEVELS_BAJO } from './content_bajo.js';
 import { mountFretboard, chordSVG, tabHTML } from './fretboard.js';
 import { playNote, playChord, ac } from './audio.js';
 import { Metronome, METERS, PATTERNS, patternSteps } from './metronome.js';
@@ -13,7 +14,7 @@ import { listInputs, input } from './pitch.js';
 import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cancelLearn, clearAction, sigLabel } from './pedal.js';
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
-import { diatonicSet, voicingsIn, voicingMidis, voicingLabel } from './chordzone.js';
+import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
 } from './store.js';
@@ -34,6 +35,7 @@ function route() {
   cleanup(); cleanup = () => {};
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
+  { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
   $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
@@ -52,50 +54,65 @@ setInterval(() => {
 }, 30000);
 
 // ---------- Utilidades de nivel ----------
-const realLevels = LEVELS.filter(l => !l.soon);
+// La ruta depende del instrumento: guitarra (niveles 0–8) o bajo (ids 'b0'…, sirve para 4 y 5 cuerdas).
+const LV = () => (isBass() ? LEVELS_BAJO : LEVELS);
+const lvNum = l => l.num ?? l.id;
+const findLv = id => LV().find(x => String(x.id) === String(id));
+const nextLv = l => LV()[LV().indexOf(l) + 1];
+const prevLv = l => LV()[LV().indexOf(l) - 1];
+const realLevels = () => LV().filter(l => !l.soon);
 function levelStats(l) {
   const lp = l.lessons.filter(x => lessonPassed(x.id)).length;
   const ed = l.exercises.filter(x => exerciseDone(x.id)).length;
   return { lp, lt: l.lessons.length, ed, et: l.exercises.length };
 }
-const isUnlocked = id => id === 0 || progress.unlocked.includes(id);
+const isUnlocked = id => id === LV()[0].id || progress.unlocked.includes(id);
 function checkLevelComplete(l) {
   if (l.lessons.every(x => lessonPassed(x.id))) {
-    const next = LEVELS.find(x => x.id === l.id + 1);
-    if (next && !next.soon && !isUnlocked(next.id)) { unlock(next.id); toast(`¡Nivel ${next.id} desbloqueado!`, 3000); }
+    const next = nextLv(l);
+    if (next && !next.soon && !isUnlocked(next.id)) { unlock(next.id); toast(`¡Nivel ${lvNum(next)} desbloqueado!`, 3000); }
   }
 }
 
 // ---------- Pantalla: Aprender ----------
 function viewHome() {
-  const total = realLevels.reduce((a, l) => a + l.lessons.length, 0);
-  const passed = realLevels.reduce((a, l) => a + levelStats(l).lp, 0);
+  const total = realLevels().reduce((a, l) => a + l.lessons.length, 0);
+  const passed = realLevels().reduce((a, l) => a + levelStats(l).lp, 0);
   view.innerHTML = `
-    <h1>Aprender</h1>
+    <h1>Aprender ${isBass() ? 'bajo' : 'guitarra'}</h1>
+    <div class="seg inst-sw">${Object.entries(INSTRUMENTS).map(([k, v]) => `<button data-i="${k}" class="${k === INSTRUMENT ? 'on' : ''}">${esc(v.short)}</button>`).join('')}</div>
     <div class="stats">
       <div><b>${passed}/${total}</b><span>lecciones aprobadas</span></div>
       <div><b>${Math.round(progress.minutes)}</b><span>minutos de práctica</span></div>
       <div><b>${streak()}</b><span>días seguidos</span></div>
     </div>
-    <p class="lead">Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.</p>
-    <div class="levels">${LEVELS.map(l => {
-      if (l.soon) return `<div class="card level soon"><div class="lv-n">${l.id}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
+    <p class="lead">${isBass() ? 'Raíz, quinta, arpegios y escalas: los patrones del bajo también se mueven por el diapasón a cualquier tonalidad.' : 'Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.'}</p>
+    <div class="levels">${LV().map(l => {
+      if (l.soon) return `<div class="card level soon"><div class="lv-n">${lvNum(l)}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
       const s = levelStats(l);
       const open = isUnlocked(l.id);
       return `<a class="card level ${open ? '' : 'locked'}" href="${open ? `#/nivel/${l.id}` : `#/ubicacion/${l.id}`}">
-        <div class="lv-n">${l.id}</div>
+        <div class="lv-n">${lvNum(l)}</div>
         <div class="grow"><b>${esc(l.title)}</b><div class="muted small">${open ? `${s.lp}/${s.lt} lecciones · ${s.ed}/${s.et} ejercicios` : '🔒 Aprueba el nivel anterior o haz la prueba de ubicación'}</div>
         <div class="bar"><i style="width:${Math.round(((s.lp + s.ed) / (s.lt + s.et)) * 100)}%"></i></div></div></a>`;
     }).join('')}</div>`;
+  $('.inst-sw', view).onclick = e => { const b = e.target.closest('button'); if (b) changeInstrument(b.dataset.i); };
+}
+
+function changeInstrument(id) {
+  if (id === INSTRUMENT) return;
+  settings.instrument = id; saveSettings(); setInstrument(id);
+  toast(`Instrumento: ${INSTRUMENTS[id].name}`);
+  route();
 }
 
 function viewLevel(id) {
-  const l = LEVELS.find(x => String(x.id) === id);
+  const l = findLv(id);
   if (!l || l.soon) return viewHome();
   if (!isUnlocked(l.id)) { location.hash = `#/ubicacion/${l.id}`; return; }
   view.innerHTML = `
     <a class="back" href="#/aprender">← Niveles</a>
-    <h1>Nivel ${l.id} · ${esc(l.title)}</h1>
+    <h1>Nivel ${lvNum(l)} · ${esc(l.title)}</h1>
     <p class="lead">${esc(l.goal)}</p>
     <h2>Lecciones</h2>
     <div class="list">${l.lessons.map(x => `<a class="item" href="#/leccion/${x.id}"><span class="ck ${lessonPassed(x.id) ? 'on' : ''}">${lessonPassed(x.id) ? '✓' : ''}</span><span class="grow">${esc(x.title)}</span><span class="muted">›</span></a>`).join('')}</div>
@@ -111,7 +128,7 @@ function viewLesson(id) {
   const idx = level.lessons.indexOf(lesson);
   const nextL = level.lessons[idx + 1];
   view.innerHTML = `
-    <a class="back" href="#/nivel/${level.id}">← Nivel ${level.id}</a>
+    <a class="back" href="#/nivel/${level.id}">← Nivel ${lvNum(level)}</a>
     <h1>${esc(lesson.title)}</h1>
     <section class="card step"><div class="step-h">1 · Explicación</div><div class="body">${fillHand(lesson.body)}</div></section>
     ${lesson.demo ? '<section class="card step"><div class="step-h">2 · Demostración</div><div class="demo"></div></section>' : ''}
@@ -138,22 +155,48 @@ function renderDemos(el, demos) {
     if (d.type === 'strings') {
       const fb = mountFretboard(box, {
         frets: 5, hand: settings.hand,
-        marks: [0, 1, 2, 3, 4, 5].map(s => ({ s, f: 0, cls: 'note', ...noteLabel(spellPc(OPEN_MIDI[s] % 12)) })),
+        marks: [...OPEN_MIDI.keys()].map(s => ({ s, f: 0, cls: 'note', ...noteLabel(spellPc(OPEN_MIDI[s] % 12)) })),
         onTap: (s, f) => playNote(midiAt(s, f)),
       });
       void fb;
-      const b = document.createElement('button'); b.className = 'btn'; b.textContent = '▶ Escuchar de la 6ª a la 1ª';
+      const b = document.createElement('button'); b.className = 'btn'; b.textContent = `▶ Escuchar de la ${NS()}ª a la 1ª`;
       b.onclick = () => OPEN_MIDI.forEach((m, k) => playNote(m, ac().currentTime + k * 0.6, 0.6));
       box.appendChild(b);
     } else if (d.type === 'chords') {
       box.innerHTML = `<div class="chord-grid">${d.ids.map(id => chordCard(id)).join('')}</div>`;
       bindChordCards(box);
     } else if (d.type === 'tab') {
-      box.innerHTML = `${tabHTML(d.steps)}<button class="btn">▶ Escuchar</button>`;
-      box.querySelector('button').onclick = () => d.steps.forEach((p, k) => playNote(midiAt(p.s, p.f), ac().currentTime + k * 0.5, 0.6));
+      const steps = d.steps.map(p => ({ ...p, s: sOf(p) }));
+      box.innerHTML = `${tabHTML(steps)}<button class="btn">▶ Escuchar</button>`;
+      box.querySelector('button').onclick = () => steps.forEach((p, k) => playNote(midiAt(p.s, p.f), ac().currentTime + k * 0.5, 0.6));
+    } else if (d.type === 'line') {
+      const steps = d.steps.filter(p => !p.r).map(p => ({ ...p, s: sOf(p) }));
+      const names = (d.chords || []).map(c => chordName(c.pc, c.type, settings.notation));
+      box.innerHTML = `${d.title ? `<div class="demo-title">${esc(d.title)} · ${d.bpm || 80} BPM</div>` : ''}${names.length ? `<div class="prog">${names.map(n => `<div class="pc"><b>${esc(n)}</b></div>`).join('')}</div>` : ''}${tabHTML(steps)}<button class="btn b-play">▶ Escuchar</button>`;
+      $('.b-play', box).onclick = () => playLine(d, box);
+    } else if (d.type === 'arp') {
+      const at = ARP_TYPES[d.chord];
+      const s0 = NS() - d.c;
+      const rootMidi = midiAt(s0, d.f);
+      const pos = arpPositions(d.root, d.chord, d.f - 2, d.f + 4).filter(p => p.s >= s0 || p.f >= d.f);
+      const name = `${nn(spellPc(d.root, [1, 3, 6, 8, 10].includes(d.root) ? 'flat' : 'sharp'))}${at.suf}`;
+      box.innerHTML = `<div class="demo-title">Arpegio de ${esc(name)} · raíz en la ${STRING_LABEL[s0]} cuerda, traste ${d.f}</div><div class="fbw"></div><button class="btn b-play">▶ Escuchar subiendo</button>`;
+      const fb = mountFretboard($('.fbw', box), {
+        frets: settings.frets, hand: settings.hand, range: [Math.max(1, d.f - 2), d.f + 4], onTap: (s2, f) => playNote(midiAt(s2, f)),
+        marks: pos.map(p => ({ s: p.s, f: p.f, cls: p.root ? 'root' : 'target', label: p.fn })),
+      });
+      fb.scrollToFret(d.f + 1);
+      $('.b-play', box).onclick = () => { const t0 = ac().currentTime + 0.05; arpMidis(rootMidi, d.chord).forEach((m, k) => playNote(m, t0 + k * 0.4, 0.7, 0.5)); };
+    } else if (d.type === 'bassOctaves') {
+      const pairs = [[[4, 3], [2, 5]], [[3, 3], [1, 5]], [[4, 8], [2, 10]]];
+      const marks = pairs.flatMap(([a, b], k) => [a, b].map(([c, f]) => { const s2 = NS() - c; return { s: s2, f, cls: k === 0 ? 'root' : k === 1 ? 'note' : 'cmp', ...noteLabel(spellPc(mod(midiAt(s2, f), 12))) }; }));
+      mountFretboard(box, { frets: Math.min(12, settings.frets), hand: settings.hand, marks, onTap: (s2, f) => playNote(midiAt(s2, f)) });
+      const p = document.createElement('p'); p.className = 'muted small'; p.textContent = 'Cada color es un par de octavas: Sol (4ª/2ª), Do (3ª/1ª) y Do (4ª/2ª). La octava está dos cuerdas más arriba y dos trastes más adelante.';
+      box.appendChild(p);
     } else if (d.type === 'naturals') {
+      const ds = d.c != null ? NS() - d.c : d.s;
       const marks = [];
-      for (let f = 0; f <= 12; f++) { const n = spellPc(mod(midiAt(d.s, f), 12)); if (n.acc === 0) marks.push({ s: d.s, f, cls: f % 12 === 0 ? 'root' : 'note', ...noteLabel(n) }); }
+      for (let f = 0; f <= 12; f++) { const n = spellPc(mod(midiAt(ds, f), 12)); if (n.acc === 0) marks.push({ s: ds, f, cls: f % 12 === 0 ? 'root' : 'note', ...noteLabel(n) }); }
       mountFretboard(box, { frets: Math.min(12, settings.frets), hand: settings.hand, marks, onTap: (s, f) => playNote(midiAt(s, f)) });
     } else if (d.type === 'octaves') {
       const pairs = [[[0, 5], [2, 7]], [[1, 3], [3, 5]], [[2, 5], [4, 8]]];
@@ -191,6 +234,18 @@ function renderDemos(el, demos) {
     }
   });
   return () => cl.forEach(c => c && c());
+}
+
+const sOf = p => (p.c != null ? NS() - p.c : p.s); // cuerda por número (c, desde la 1ª) o por índice (s)
+
+// Línea con ritmo: toca los pasos con su duración (pulsos) y, si hay, el acorde de cada compás.
+function playLine(d, box) {
+  const spb = 60 / (d.bpm || 80);
+  const t0 = ac().currentTime + 0.08;
+  let t = 0;
+  d.steps.forEach(p => { if (!p.r) playNote(midiAt(sOf(p), p.f), t0 + t * spb, 0.7, Math.max(0.15, p.d * spb * 0.95)); t += p.d; });
+  (d.chords || []).forEach((c, k) => playChord(chordPlayMidis(c.pc, c.type), t0 + k * 4 * spb, 'down', 0.16));
+  if (box) { const b = box.querySelector('.b-play'); b.disabled = true; setTimeout(() => { b.disabled = false; }, t * spb * 1000 + 300); }
 }
 
 const spellAt2 = (s, f, r) => { const pc = mod(midiAt(s, f), 12); const i = r.pcs.indexOf(pc); return i >= 0 ? r.notes[i] : spellPc(pc); };
@@ -309,8 +364,8 @@ function playScale(r, form = null) {
     midis = b ? b.map(p => p.midi).filter(m => r.pcs.includes(mod(m, 12))) : null;
   }
   if (!midis) {
-    let base = 40 + mod(r.pcs[0] - 4, 12);
-    if (base < 45) base += 12;
+    let base = (isBass() ? 28 : 40) + mod(r.pcs[0] - 4, 12);
+    if (!isBass() && base < 45) base += 12;
     midis = [...r.scale.intervals.map(iv => base + iv), base + 12];
   }
   const t0 = ac().currentTime + 0.05;
@@ -322,7 +377,7 @@ function viewExercise(id) {
   if (!f) return viewHome();
   const { level, exercise } = f;
   view.innerHTML = `
-    <a class="back" href="#/nivel/${level.id}">← Nivel ${level.id}</a>
+    <a class="back" href="#/nivel/${level.id}">← Nivel ${lvNum(level)}</a>
     <h1>${esc(exercise.title)}</h1>
     <p class="lead">${esc(exercise.desc)}</p>
     ${exerciseDone(exercise.id) ? `<div class="tag ok">Completado${progress.exercises[exercise.id]?.best != null ? ` · mejor resultado: ${progress.exercises[exercise.id].best}` : ''}</div>` : ''}
@@ -331,19 +386,19 @@ function viewExercise(id) {
 }
 
 function viewPlacement(id) {
-  const l = LEVELS.find(x => String(x.id) === id);
+  const l = findLv(id);
   if (!l || l.soon) return viewHome();
   if (isUnlocked(l.id)) { location.hash = `#/nivel/${l.id}`; return; }
-  const prev = LEVELS.find(x => x.id === l.id - 1);
+  const prev = prevLv(l);
   const qs = shuffle(prev.lessons.flatMap(x => x.quiz)).slice(0, 8);
   view.innerHTML = `
     <a class="back" href="#/aprender">← Niveles</a>
-    <h1>Prueba de ubicación · Nivel ${l.id}</h1>
-    <p class="lead">Para saltar al Nivel ${l.id} responde preguntas del Nivel ${prev.id} (${esc(prev.title)}). Necesitas 80 %.</p>
+    <h1>Prueba de ubicación · Nivel ${lvNum(l)}</h1>
+    <p class="lead">Para saltar al Nivel ${lvNum(l)} responde preguntas del Nivel ${lvNum(prev)} (${esc(prev.title)}). Necesitas 80 %.</p>
     <div class="quiz card"></div>
-    <a class="btn" href="#/nivel/${prev.id}">Prefiero hacer el Nivel ${prev.id}</a>`;
+    <a class="btn" href="#/nivel/${prev.id}">Prefiero hacer el Nivel ${lvNum(prev)}</a>`;
   runQuiz($('.quiz', view), qs, score => {
-    if (score >= 0.8) { unlock(l.id); toast(`Nivel ${l.id} desbloqueado`); setTimeout(() => { location.hash = `#/nivel/${l.id}`; }, 1200); }
+    if (score >= 0.8) { unlock(l.id); toast(`Nivel ${lvNum(l)} desbloqueado`); setTimeout(() => { location.hash = `#/nivel/${l.id}`; }, 1200); }
   });
 }
 
@@ -357,6 +412,7 @@ const fbState = {
   cmpOn: false, cmp: { by: 'modo', tonicPc: 2, scaleId: 'menor', modeIdx: 1 }, caged: null,
   hl: [], // grados resaltados (índices de la escala)
   cz: { kind: 'completo', key: null, note: null }, // acordes de la zona CAGED
+  arp: { sev: false, i: null }, // bajo: arpegio de la tonalidad elegido
 };
 
 const TONIC_BTNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(pc => {
@@ -418,7 +474,8 @@ function viewFretboard() {
     if (rebuild || !controls.innerHTML) buildControls();
     const r = resolveSelection(fbState);
     const isPent = r.boxRootPc != null;
-    if (!isPent) fbState.form = null;
+    if (!isPent || isBass()) fbState.form = null;
+    if (isBass()) fbState.caged = null;
     const cmp = fbState.cmpOn ? resolveSelection(fbState.cmp) : null;
     const q = scaleQuality(r);
     if (!q) fbState.caged = null;
@@ -464,20 +521,40 @@ function viewFretboard() {
       marks = marks.filter(m => !pos.has(`${m.s}:${m.f}`)).map(m => ({ ...m, cls: /\bdim\b/.test(m.cls) ? m.cls : `${m.cls} dim`, ring: false }));
       selV.positions.forEach(p => marks.push({ s: p.s, f: p.f, label: p.fn, cls: p.fn === 'R' ? 'root' : 'target' }));
     } else if (nt && czCtx) marks = marks.map(m => (m.s === nt.s && m.f === nt.f ? { ...m, ring: true, ringCls: 'cg-C' } : m));
-    renderCZ(czShown, selV);
+    let arpScroll = null;
+    if (isBass()) {
+      const full = r.notes.length === 7 ? r : resolveSelection({ by: 'nota', tonicPc: fbState.tonicPc, scaleId: fbState.scaleId === 'pent_mayor' ? 'mayor' : 'menor' });
+      const chords = r.notes.length === 7 || ['pent_menor', 'pent_mayor', 'blues'].includes(fbState.scaleId) ? diatonicSet(full, settings.notation) : [];
+      const ch = chords[fbState.arp.i];
+      if (ch) {
+        const tones = fbState.arp.sev ? ch.seventh : ch.triad;
+        const fnOf = new Map(tones.map(t => [t.pc, t.fn]));
+        marks = marks.map(m => ({ ...m, cls: /\bdim\b/.test(m.cls) ? m.cls : `${m.cls} dim`, ring: false }));
+        for (let st = 0; st < NS(); st++) for (let f = 0; f <= settings.frets; f++) {
+          const fn = fnOf.get(mod(midiAt(st, f), 12));
+          if (fn) { marks = marks.filter(m => !(m.s === st && m.f === f)); marks.push({ s: st, f, label: fn, cls: fn === 'R' ? 'root' : 'target' }); }
+        }
+        // Primera raíz desde el traste 1 en la cuerda Mi o La, para ubicar el arpegio.
+        const eS = Math.max(0, OPEN_MIDI.findIndex(m => m % 12 === 4));
+        const fr = [eS, eS + 1].map(st => mod(ch.rootPc - OPEN_MIDI[st], 12) || 12);
+        arpScroll = Math.min(...fr);
+      }
+      renderArp(chords, full, ch);
+    } else renderCZ(czShown, selV);
     fb.update({ frets: settings.frets, hand: settings.hand, bands: layer ? layer.bands : null, marks });
+    if (arpScroll != null && !keepScroll) fb.scrollToFret(arpScroll + 1);
     if (!keepScroll) {
       if (layer && fbState.caged !== 'all' && layer.bands[0]) fb.scrollToFret(layer.bands[0].from + 1);
       if (fbState.form != null) { const b = pentBox(r.boxRootPc, fbState.form, settings.frets); if (b) fb.scrollToFret(b[0].f + 1); }
     }
     const rows = r.notes.map((n, i) => `<button class="pill ${i ? '' : 'root'} ${hl.has(i) ? `on hl-${i}` : ''}" data-i="${i}" aria-pressed="${hl.has(i)}"><b>${esc(nn(n))}</b><small>${r.degrees[i]}</small></button>`).join('');
-    const degMidi = i => 52 + mod(r.pcs[0] - 4, 12) + r.scale.intervals[i];
+    const degMidi = i => (isBass() ? 28 : 52) + mod(r.pcs[0] - 4, 12) + r.scale.intervals[i];
     let hlInfo = '';
     if (hl.size) {
       const zone = fbState.form != null ? ` en la forma ${fbState.form + 1}` : fbState.caged && fbState.caged !== 'all' ? ` en la forma ${fbState.caged}` : ' en el mástil';
       hlInfo = [...hl].sort((a, b) => a - b).map(i => {
         const ps = found.get(i) || [];
-        const bySt = [0, 1, 2, 3, 4, 5].map(st => { const fs = ps.filter(m => m.s === st).map(m => (m.f === 0 ? 'al aire' : m.f)); return fs.length ? `${STRING_LABEL[st]}: ${fs.join(', ')}` : null; }).filter(Boolean);
+        const bySt = [...OPEN_MIDI.keys()].map(st => { const fs = ps.filter(m => m.s === st).map(m => (m.f === 0 ? 'al aire' : m.f)); return fs.length ? `${STRING_LABEL[st]}: ${fs.join(', ')}` : null; }).filter(Boolean);
         return `<li><span class="sw hl-${i}"></span><b>${esc(nn(r.notes[i]))}</b> (${r.degrees[i]}): ${ps.length} posiciones${zone}<br><small class="muted">${bySt.join(' · ')}</small></li>`;
       }).join('');
       hlInfo = `<ul class="hl-list">${hlInfo}</ul>`;
@@ -527,14 +604,14 @@ function viewFretboard() {
     const isPent = r.boxRootPc != null;
     controls.innerHTML = `
       ${selControls(fbState, 'a')}
-      ${isPent ? `<div class="seg forms"><button data-k="" class="${fbState.form == null ? 'on' : ''}">Todas</button>${[0, 1, 2, 3, 4].map(k => `<button data-k="${k}" class="${fbState.form === k ? 'on' : ''}">Forma ${k + 1}</button>`).join('')}</div>` : ''}
+      ${isPent && !isBass() ? `<div class="seg forms"><button data-k="" class="${fbState.form == null ? 'on' : ''}">Todas</button>${[0, 1, 2, 3, 4].map(k => `<button data-k="${k}" class="${fbState.form === k ? 'on' : ''}">Forma ${k + 1}</button>`).join('')}</div>` : ''}
       <div class="row wrap">
         <div class="seg disp"><button data-d="notas" class="${fbState.display === 'notas' ? 'on' : ''}">Notas</button><button data-d="grados" class="${fbState.display === 'grados' ? 'on' : ''}">Grados</button></div>
         <div class="seg"><button class="b-dn" title="Bajar un semitono">◀ Mover</button><button class="b-up" title="Subir un semitono">Mover ▶</button></div>
       </div>
-      <div class="row wrap"><span class="small muted">CAGED</span>
+      ${isBass() ? '' : `<div class="row wrap"><span class="small muted">CAGED</span>
         <div class="seg cgs">${['', 'all', ...CAGED].map(c => `<button class="cgb ${(fbState.caged || '') === c ? 'on' : ''}" data-c="${c}" ${scaleQuality(r) ? '' : 'disabled'}>${c === '' ? 'No' : c === 'all' ? 'Todas' : c}</button>`).join('')}</div>
-      </div>
+      </div>`}
       <div class="row wrap">
         <button class="btn b-play">▶ Escala</button>
         <button class="btn b-drone" data-pedal="toggle">${droneTimer ? '■ Detener pista' : '▶ Pista de acompañamiento'}</button>
@@ -544,7 +621,7 @@ function viewFretboard() {
     bindSel(controls, fbState, 'a', draw);
     if (fbState.cmpOn) bindSel(controls, fbState.cmp, 'b', draw);
     controls.querySelector('.forms')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbState.form = b.dataset.k === '' ? null : Number(b.dataset.k); draw(true); });
-    controls.querySelector('.cgs').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; draw(true); };
+    controls.querySelector('.cgs')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; draw(true); });
     controls.querySelector('.disp').onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.display = b.dataset.d; draw(true); };
     controls.querySelector('.b-dn').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc - 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
     controls.querySelector('.b-up').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc + 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
@@ -555,6 +632,39 @@ function viewFretboard() {
     };
     controls.querySelector('.c-cmp').onchange = e => { fbState.cmpOn = e.target.checked; draw(true); };
   }
+  // Bajo: arpegios de los acordes de la tonalidad sobre todo el mástil.
+  function renderArp(chords, full, ch) {
+    if (!chords.length) { czBox.innerHTML = '<div class="info-title">Arpegios de la tonalidad</div><p class="small muted">Elige una escala mayor, menor, pentatónica o un modo para ver los arpegios de sus acordes.</p>'; return; }
+    const sev = fbState.arp.sev;
+    const lab = c => (sev ? `${c.sevNumeral} · ${c.sevName}` : `${c.numeral} · ${c.name}`);
+    const PROGS = [[0, 3, 4, 0], [5, 3, 0, 4], [1, 4, 0], [0, 5, 3, 4]];
+    czBox.innerHTML = `
+      <div class="info-title">Arpegios de ${esc(titleOf(full))}</div>
+      <div class="seg cz-kind"><button data-k="0" class="${sev ? '' : 'on'}">Tríadas (R-3-5)</button><button data-k="1" class="${sev ? 'on' : ''}">Con 7ª (R-3-5-7)</button></div>
+      <div class="row wrap cz-prog"><span class="small muted">Progresiones:</span>${PROGS.map((p, j) => `<button class="btn sm" data-p="${j}">▶ ${esc(p.map(i => (sev ? chords[i].sevNumeral : chords[i].numeral)).join('–'))}</button>`).join('')}</div>
+      <p class="small muted">Toca un acorde para ver su arpegio en todo el mástil: R = raíz, 3 = tercera, 5 = quinta, 7 = séptima.</p>
+      <div class="row wrap cz-list">${chords.map(c => `<button class="btn sm cz-a ${ch && ch.i === c.i ? 'on' : ''}" data-i="${c.i}">${esc(lab(c))}</button>`).join('')}</div>
+      ${ch ? `<p class="small">${esc(lab(ch))}: ${(sev ? ch.seventh : ch.triad).map(t => `<b>${esc(t.fn)}</b>`).join(' · ')} <button class="btn sm cz-play">▶ Escuchar arpegio</button></p>` : ''}`;
+    const rootMidi = c => 28 + mod(c.rootPc - 4, 12);
+    const arpOf = c => { const tones = sev ? c.seventh : c.triad; const r0 = rootMidi(c); return [...tones.map(t => r0 + mod(t.pc - c.rootPc, 12)), r0 + 12]; };
+    const playArp = (c, t0 = ac().currentTime + 0.05) => arpOf(c).forEach((m, k) => playNote(m, t0 + k * 0.3, 0.7, 0.4));
+    $('.cz-kind', czBox).onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.arp.sev = b.dataset.k === '1'; draw(false, true); };
+    $('.cz-list', czBox).onclick = e => {
+      const b = e.target.closest('.cz-a'); if (!b) return;
+      stopProg();
+      const i = Number(b.dataset.i);
+      fbState.arp.i = fbState.arp.i === i ? null : i;
+      if (fbState.arp.i != null) playArp(chords[i]);
+      draw();
+    };
+    $('.cz-play', czBox)?.addEventListener('click', () => playArp(ch));
+    $('.cz-prog', czBox).onclick = e => {
+      const b = e.target.closest('button[data-p]'); if (!b) return;
+      stopProg();
+      PROGS[Number(b.dataset.p)].forEach((i, j) => progTimers.push(setTimeout(() => { fbState.arp.i = i; playArp(chords[i]); draw(); }, j * 1800)));
+    };
+  }
+
   function renderCZ(list, selV) {
     if (!czCtx) {
       czBox.innerHTML = `<div class="info-title">Acordes en la forma</div><p class="small muted">${scaleQuality(resolveSelection(fbState)) ? 'Elige una forma CAGED (C, A, G, E o D) para ver los acordes de la tonalidad que caben en ella.' : 'Esta escala no tiene formas CAGED.'}</p>`;
@@ -622,7 +732,7 @@ function viewFretboard() {
 // ---------- Pantalla: Afinador ----------
 function viewTuner() {
   view.innerHTML = `<h1>Afinador</h1><div class="card tw"></div>
-    <p class="muted small">Afinación estándar: Mi La Re Sol Si Mi. Toca un botón de cuerda para escuchar la nota de referencia. Si conectas una pedalera, interfaz o mesa USB por OTG, elígela en la lista de entradas.</p>`;
+    <p class="muted small">Afinación estándar (${INSTRUMENTS[INSTRUMENT].name}): ${OPEN_MIDI.map(m => latin(spellPc(m % 12))).join(' ')}. Toca un botón de cuerda para escuchar la nota de referencia. Si conectas una pedalera, interfaz o mesa USB por OTG, elígela en la lista de entradas.</p>`;
   return tunerWidget($('.tw', view));
 }
 
@@ -688,7 +798,41 @@ function bindChordCards(root) {
   });
 }
 const chordState = { pc: 0, type: 'mayor' };
+// Bajo: diccionario de arpegios (raíz en la cuerda Mi y en la cuerda La).
+const arpState = { pc: 0, type: 'mayor' };
+function viewArps() {
+  const TN = { mayor: 'Mayor', menor: 'Menor', dom7: '7', m7: 'm7', maj7: 'maj7', m7b5: 'm7♭5' };
+  view.innerHTML = `<h1>Arpegios</h1>
+    <p class="lead">En el bajo los acordes se tocan nota por nota. Elige la raíz y el tipo para ver su arpegio.</p>
+    <div class="card controls">
+      <div class="tonics ch-ton">${TONIC_BTNS.map(t => `<button data-pc="${t.pc}" class="${arpState.pc === t.pc ? 'on' : ''}">${t.label}</button>`).join('')}</div>
+      <div class="seg wrap ch-type">${Object.keys(TN).map(k => `<button data-t="${k}" class="${arpState.type === k ? 'on' : ''}">${TN[k]}</button>`).join('')}</div>
+    </div>
+    <h2 class="ch-title"></h2>
+    <div class="arp-list"></div>`;
+  let cl = () => {};
+  function draw() {
+    cl();
+    const iv = ARP_TYPES[arpState.type].iv;
+    const minorish = [3].includes(iv[1]);
+    const tonic = bestTonic(arpState.pc, minorish ? SCALES.menor : SCALES.mayor);
+    const notes = spellScale(tonic, { intervals: iv, letters: [0, 2, 4, 6].slice(0, iv.length) }).map(nn);
+    const fns = iv.map(x => ({ 0: 'R', 3: '♭3', 4: '3', 6: '♭5', 7: '5', 10: '♭7', 11: '7' })[x]);
+    $('.ch-title', view).textContent = `${nn(tonic)}${ARP_TYPES[arpState.type].suf} · ${notes.map((n, k) => `${n} (${fns[k]})`).join(', ')}`;
+    const fE = mod(arpState.pc - 4, 12), fA = mod(arpState.pc - 9, 12);
+    cl = renderDemos($('.arp-list', view), [
+      { type: 'arp', root: arpState.pc, chord: arpState.type, c: 4, f: fE || 12 },
+      { type: 'arp', root: arpState.pc, chord: arpState.type, c: 3, f: fA || 12 },
+    ]);
+  }
+  $('.ch-ton', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; arpState.pc = Number(b.dataset.pc); $$('.ch-ton button', view).forEach(x => x.classList.toggle('on', x === b)); $('.arp-list', view).innerHTML = ''; draw(); };
+  $('.ch-type', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; arpState.type = b.dataset.t; $$('.ch-type button', view).forEach(x => x.classList.toggle('on', x === b)); $('.arp-list', view).innerHTML = ''; draw(); };
+  draw();
+  return () => cl();
+}
+
 function viewChords() {
+  if (isBass()) return viewArps();
   view.innerHTML = `<h1>Acordes</h1>
     <div class="card controls">
       <div class="tonics ch-ton">${TONIC_BTNS.map(t => `<button data-pc="${t.pc}" class="${chordState.pc === t.pc ? 'on' : ''}">${t.label}</button>`).join('')}</div>
@@ -717,8 +861,9 @@ function viewSettings() {
   view.innerHTML = `
     <h1>Ajustes</h1>
     <div class="card form">
+      <label class="fld"><span>Instrumento</span><select class="inst">${Object.entries(INSTRUMENTS).map(([k, v]) => `<option value="${k}" ${k === INSTRUMENT ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
       <div class="fld"><span>Mano</span><div class="seg hand"><button data-h="diestro" class="${settings.hand !== 'zurdo' ? 'on' : ''}">Diestro</button><button data-h="zurdo" class="${settings.hand === 'zurdo' ? 'on' : ''}">Zurdo</button></div></div>
-      <label class="fld"><span>Trastes de tu guitarra</span><select class="frets">${[19, 20, 21, 22, 24].map(n => `<option ${n === settings.frets ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="fld"><span>Trastes de tu instrumento</span><select class="frets">${[19, 20, 21, 22, 24].map(n => `<option ${n === settings.frets ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="fld"><span>Nombres de notas</span><select class="notation">
         <option value="ambas" ${settings.notation === 'ambas' ? 'selected' : ''}>Ambas: Do (C)</option>
         <option value="latina" ${settings.notation === 'latina' ? 'selected' : ''}>Solo Do-Re-Mi</option>
@@ -749,6 +894,7 @@ function viewSettings() {
     </div>
     <div class="card"><h2>Progreso</h2><p class="small">El progreso se guarda solo en este teléfono.</p><button class="btn danger b-reset">Reiniciar progreso</button></div>`;
   $('.hand', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.hand = b.dataset.h; saveSettings(); $$('.hand button', view).forEach(x => x.classList.toggle('on', x === b)); toast(`Modo ${settings.hand}`); };
+  $('.inst', view).onchange = e => changeInstrument(e.target.value);
   $('.frets', view).onchange = e => { settings.frets = Number(e.target.value); saveSettings(); };
   $('.notation', view).onchange = e => { settings.notation = e.target.value; saveSettings(); location.reload(); };
   const dev = $('.dev', view);
@@ -802,10 +948,13 @@ function onboarding() {
   if (settings.hand) return;
   const d = document.createElement('div');
   d.className = 'modal';
-  d.innerHTML = `<div class="card"><h2>¿Cómo tocas?</h2><p>El diapasón y los diagramas se dibujan según tu mano. Puedes cambiarlo después en Ajustes.</p>
+  d.innerHTML = `<div class="card"><h2>¿Qué tocas?</h2>
+    <div class="seg ob-inst">${Object.entries(INSTRUMENTS).map(([k, v]) => `<button data-i="${k}" class="${k === INSTRUMENT ? 'on' : ''}">${esc(v.name)}</button>`).join('')}</div>
+    <h2>¿Con qué mano?</h2><p>El diapasón y los diagramas se dibujan según tu mano. Puedes cambiar ambas cosas después en Ajustes.</p>
     <div class="row"><button class="btn primary" data-h="diestro">Diestro</button><button class="btn primary" data-h="zurdo">Zurdo</button></div></div>`;
   d.onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.i) { settings.instrument = b.dataset.i; setInstrument(b.dataset.i); $$('.ob-inst button', d).forEach(x => x.classList.toggle('on', x === b)); return; }
     settings.hand = b.dataset.h; saveSettings(); d.remove(); route();
   };
   document.body.appendChild(d);

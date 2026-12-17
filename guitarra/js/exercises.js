@@ -1,6 +1,7 @@
 // Ejercicios de práctica y widget de afinador.
+import { BASS_GENERATORS } from './content_bajo.js';
 import {
-  CHORDS, OPEN_MIDI, STRING_LABEL, bestTonic, chordLabel, chordMidis, freqMidi, latin, midiAt, mod,
+  CHORDS, OPEN_MIDI, STRING_LABEL, NS, bestTonic, chordLabel, chordMidis, freqMidi, latin, midiAt, mod,
   noteName, pentBox, rootFretLowE, SCALES, spellPc, CAGED, cagedShape, chordSpec, chordName, specMidis,
   scalePosition, modeScale, MODES, spellScale, diatonicChord, CHORD_TYPES, resolveSelection,
 } from './theory.js';
@@ -23,9 +24,11 @@ function boxSeq(rootPc, k, dir = 'up') {
 const upDown = seq => [...seq, ...seq.slice(0, -1).reverse()];
 
 export const GENERATORS = {
-  openStrings: () => shuffle([0, 1, 2, 3, 4, 5]).map(s => {
+  ...BASS_GENERATORS,
+  openStrings: () => shuffle([...OPEN_MIDI.keys()]).map(s => {
     const n = spellPc(OPEN_MIDI[s] % 12);
-    const extra = s === 0 ? ' grave' : s === 5 ? ' aguda' : '';
+    const dup = OPEN_MIDI.filter(m => m % 12 === OPEN_MIDI[s] % 12).length > 1; // en guitarra hay dos Mi
+    const extra = !dup ? '' : s === 0 ? ' grave' : s === OPEN_MIDI.length - 1 ? ' aguda' : '';
     return { s, f: 0, prompt: `Toca la cuerda ${nn(n)}${extra}` };
   }),
   firstTab: () => [[4, 0], [4, 1], [4, 3], [5, 0], [5, 1], [5, 3], [5, 1], [5, 0]].map(([s, f]) => ({ s, f })),
@@ -55,7 +58,7 @@ export const GENERATORS = {
     const used = sh.frets.filter(f => f >= 0);
     const from = Math.min(...used), to = Math.max(...used);
     const seen = new Set(), out = [];
-    for (let st = 0; st < 6; st++) for (let f = Math.max(0, from); f <= to; f++) {
+    for (let st = 0; st < NS(); st++) for (let f = Math.max(0, from); f <= to; f++) {
       const m = midiAt(st, f);
       if ([0, 4, 7].includes(mod(m, 12)) && !seen.has(m)) { seen.add(m); out.push({ s: st, f, midi: m }); }
     }
@@ -122,7 +125,7 @@ function finish(el, ex, result, text) {
 function runListen(el, ex) {
   const bag = cleanupBag();
   const steps = GENERATORS[ex.gen]();
-  steps.forEach(st => { st.midi = midiAt(st.s, st.f); });
+  steps.forEach(st => { if (st.c != null) st.s = NS() - st.c; st.midi = midiAt(st.s, st.f); });
   let i = 0, waitAttack = false, minRms = 1, lastHit = null;
   const st = new Stabilizer(3);
   const secs = [...new Set(steps.map(x => x.sec).filter(Boolean))];
@@ -210,7 +213,7 @@ export function tunerWidget(el, { onStringInTune } = {}) {
   const bag = cleanupBag();
   el.innerHTML = `
     <div class="tuner">
-      <div class="t-strings">${[5, 4, 3, 2, 1, 0].map(s => `<button class="t-str" data-s="${s}"><span>${latin(spellPc(OPEN_MIDI[s] % 12))}</span><small>${STRING_LABEL[s]}</small></button>`).join('')}</div>
+      <div class="t-strings">${[...OPEN_MIDI.keys()].reverse().map(s => `<button class="t-str" data-s="${s}"><span>${latin(spellPc(OPEN_MIDI[s] % 12))}</span><small>${STRING_LABEL[s]}</small></button>`).join('')}</div>
       <div class="t-note">—</div>
       <div class="t-gauge"><div class="t-scale"><span>-50</span><span>0</span><span>+50</span></div><div class="t-needle"></div><div class="t-center"></div></div>
       <div class="t-info muted">Toca una cuerda al aire.</div>
@@ -265,10 +268,10 @@ function runTune(el, ex) {
   el.innerHTML = '<p class="muted">Afina cada cuerda. Cuando la mantienes afinada (±5 cents) cerca de un segundo, queda marcada.</p><div class="progress-line"></div>';
   el.appendChild(wrap);
   const line = el.querySelector('.progress-line');
-  const upd = () => { line.textContent = `Cuerdas afinadas: ${done.size}/6`; };
+  const upd = () => { line.textContent = `Cuerdas afinadas: ${done.size}/${NS()}`; };
   upd();
   return tunerWidget(wrap, {
-    onStringInTune: s => { done.add(s); upd(); if (done.size === 6) finish(el, ex, { score: 1 }, 'Las 6 cuerdas están afinadas.'); },
+    onStringInTune: s => { done.add(s); upd(); if (done.size === NS()) finish(el, ex, { score: 1 }, `Las ${NS()} cuerdas están afinadas.`); },
   });
 }
 
@@ -434,7 +437,8 @@ export function runStrum(el, ex) {
 function runFindNote(el, ex) {
   const bag = cleanupBag();
   let target = null, ok = 0, bad = 0, t = 60, timer = null, playing = false, flash = null;
-  const strings = ex.strings;
+  // strings: índices (guitarra); cs: número de cuerda contando desde la 1ª (sirve igual en bajo de 4 y 5).
+  const strings = ex.cs ? ex.cs.map(c => NS() - c) : ex.strings;
   el.innerHTML = `
     <div class="prompt big"><span class="ptext">Pulsa Empezar.</span></div>
     <div class="row wrap"><span class="big-timer sm">60</span><span class="score">✓ 0 · ✕ 0</span><button class="btn primary b-go">Empezar</button></div>
@@ -480,7 +484,8 @@ function runFindNote(el, ex) {
 // ---------- Tono o semitono ----------
 function runStepQuiz(el, ex) {
   const nat = [0, 1, 3, 5, 7, 8, 10, 12];
-  const name = f => nn(spellPc(mod(OPEN_MIDI[0] + f, 12)));
+  const eS = Math.max(0, OPEN_MIDI.findIndex(m => m % 12 === 4)); // cuerda Mi grave (en bajo de 5, la 4ª)
+  const name = f => nn(spellPc(mod(OPEN_MIDI[eS] + f, 12)));
   const qs = nat.slice(0, -1).map((f, k) => ({
     q: `De ${name(f)} (traste ${f}) a ${name(nat[k + 1])} (traste ${nat[k + 1]}), ¿hay un tono o un semitono?`,
     options: nat[k + 1] - f === 1 ? ['Semitono', 'Tono'] : ['Tono', 'Semitono'],
@@ -492,7 +497,7 @@ function runStepQuiz(el, ex) {
   el.appendChild(wrap);
   mountFretboard(el.querySelector('.fbwrap'), {
     frets: Math.min(12, settings.frets), hand: settings.hand,
-    marks: nat.map(f => ({ s: 0, f, cls: f === 0 || f === 12 ? 'root' : 'note', ...noteLabel(spellPc(mod(OPEN_MIDI[0] + f, 12))) })),
+    marks: nat.map(f => ({ s: eS, f, cls: f === 0 || f === 12 ? 'root' : 'note', ...noteLabel(spellPc(mod(OPEN_MIDI[eS] + f, 12))) })),
     onTap: (s, f) => playNote(midiAt(s, f)),
   });
   runQuiz(wrap, qs, score => { if (score >= 0.8) finish(el, ex, { score }, ''); });
@@ -707,7 +712,7 @@ function runImprov(el, ex) {
       const tones = CHORD_TYPES.dom7.iv.map(iv => mod(c.pc + iv, 12));
       const spelled = spellScale(bestTonic(c.pc, SCALES.mayor), { intervals: CHORD_TYPES.dom7.iv, letters: [0, 2, 4, 6] });
       marks = marks.filter(m => !(m.f >= lo && m.f <= hi && tones.includes(mod(midiAt(m.s, m.f), 12))));
-      for (let s = 0; s < 6; s++) for (let f = Math.max(0, lo); f <= hi; f++) {
+      for (let s = 0; s < NS(); s++) for (let f = Math.max(0, lo); f <= hi; f++) {
         const pc = mod(midiAt(s, f), 12);
         const j = tones.indexOf(pc);
         if (j >= 0) marks.push({ s, f, cls: 'target', ...noteLabel(spelled[j]) });

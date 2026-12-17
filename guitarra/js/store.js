@@ -1,8 +1,9 @@
 // Ajustes y progreso, guardados solo en el teléfono (localStorage).
+import { setInstrument } from './theory.js';
 const KS = 'guitarra.ajustes.v1';
 const KP = 'guitarra.progreso.v1';
 
-const DEFAULT_SETTINGS = { hand: null, frets: 22, notation: 'ambas', inputDevice: '' };
+const DEFAULT_SETTINGS = { hand: null, frets: 22, notation: 'ambas', inputDevice: '', instrument: 'guitarra' };
 const DEFAULT_PROGRESS = { lessons: {}, exercises: {}, unlocked: [0], minutes: 0, days: [] };
 
 function load(k, d) {
@@ -11,6 +12,7 @@ function load(k, d) {
 
 export const settings = load(KS, DEFAULT_SETTINGS);
 export const progress = load(KP, DEFAULT_PROGRESS);
+setInstrument(settings.instrument);
 
 export function saveSettings() { localStorage.setItem(KS, JSON.stringify(settings)); }
 export function saveProgress() { localStorage.setItem(KP, JSON.stringify(progress)); }

@@ -1,8 +1,11 @@
 // Solos de ejemplo (originales de esta app) y lectura de tablaturas en texto.
 // Notación compacta: "c.t:d" = cuerda c (1 = Mi aguda … 6 = Mi grave), traste t, duración d en pulsos; "r:d" = silencio.
-import { midiAt, mod, pentBox } from './theory.js';
+import { OPEN_MIDI, INSTRUMENTS, midiAt, mod, pentBox } from './theory.js';
 
-function seq(bars) {
+// inst: afinación con la que se escribió el solo ('guitarra' o 'bajo4'). Se guarda c (número de cuerda,
+// 1 = la más aguda) para poder ubicarlo en un bajo de 5 cuerdas (ver notesFor).
+function seq(bars, inst = 'guitarra') {
+  const open = INSTRUMENTS[inst].open;
   const notes = [];
   let t = 0;
   bars.forEach((bar, b) => {
@@ -12,8 +15,8 @@ function seq(bars) {
       const dur = Number(d);
       if (pos !== 'r') {
         const [c, f] = pos.split('.').map(Number);
-        const s = 6 - c;
-        notes.push({ t, d: dur, s, f, midi: midiAt(s, f), bar: b });
+        const s = open.length - c;
+        notes.push({ t, d: dur, s, c, f, midi: open[s] + f, bar: b });
       }
       t += dur;
     });
@@ -94,37 +97,77 @@ export const BUILTIN_SOLOS = [
       '3.7:0.5 3.9:0.5 2.8:1 1.7:1 1.8:1',
     ]),
   },
+  // ---------- Líneas de bajo (c = cuerda desde la 1ª: 1 Sol, 2 Re, 3 La, 4 Mi) ----------
+  {
+    id: 'bajo-raiz-quinta', inst: 'bajo4', title: 'Raíz, quinta y octava en Do', level: 'Nivel 3', bpm: 80,
+    sel: { by: 'nota', tonicPc: 0, scaleId: 'mayor' }, boxRoot: 0,
+    desc: 'Do, Lam, Fa y Sol (I-vi-IV-V). En cada acorde: raíz, quinta, octava y quinta, una nota por pulso.',
+    chords: [ch(0, 'mayor'), ch(9, 'menor'), ch(5, 'mayor'), ch(7, 'mayor'), ch(0, 'mayor'), ch(9, 'menor'), ch(5, 'mayor'), ch(7, 'mayor')],
+    notes: seq([
+      '3.3:1 2.5:1 2.10:1 2.5:1',
+      '4.5:1 3.7:1 2.7:1 3.7:1',
+      '4.1:1 3.3:1 2.3:1 3.3:1',
+      '4.3:1 3.5:1 2.5:1 3.5:1',
+      '3.3:1 2.5:1 2.10:1 2.5:1',
+      '4.5:1 3.7:1 2.7:1 3.7:1',
+      '4.1:1 3.3:1 2.3:1 3.3:1',
+      '4.3:1 3.5:1 2.5:1 4.3:1',
+    ], 'bajo4'),
+  },
+  {
+    id: 'bajo-boogie-la', inst: 'bajo4', title: 'Boogie de blues en La', level: 'Nivel 6', bpm: 90,
+    sel: { by: 'nota', tonicPc: 9, scaleId: 'blues' }, boxRoot: 9,
+    desc: '12 compases sobre La7, Re7 y Mi7. El mismo dibujo en cada acorde: raíz, 3ª, 5ª, 6ª, ♭7ª y de vuelta, en corcheas.',
+    chords: [A7, A7, A7, A7, D7, D7, A7, A7, E7, D7, A7, E7],
+    notes: seq((() => {
+      const A = '4.5:0.5 3.4:0.5 3.7:0.5 2.4:0.5 2.5:0.5 2.4:0.5 3.7:0.5 3.4:0.5';
+      const D = '3.5:0.5 2.4:0.5 2.7:0.5 1.4:0.5 1.5:0.5 1.4:0.5 2.7:0.5 2.4:0.5';
+      const E = '3.7:0.5 2.6:0.5 2.9:0.5 1.6:0.5 1.7:0.5 1.6:0.5 2.9:0.5 2.6:0.5';
+      return [A, A, A, A, D, D, A, A, E, D, A, '3.7:1 2.6:1 2.9:1 1.7:1'];
+    })(), 'bajo4'),
+  },
 ];
+
+// Familia de instrumento de un solo y si se puede tocar con el instrumento actual.
+export const soloFamily = solo => (solo.inst && solo.inst !== 'guitarra' ? 'bajo' : 'guitarra');
+export const fitsInstrument = (solo, inst) => soloFamily(solo) === (inst === 'guitarra' ? 'guitarra' : 'bajo');
+// Notas ubicadas en las cuerdas del instrumento actual (un solo de bajo de 4 cuerdas cabe en uno de 5).
+export function notesFor(solo) {
+  const n = OPEN_MIDI.length;
+  return solo.notes.map(x => (x.c ? { ...x, s: n - x.c, midi: OPEN_MIDI[n - x.c] + x.f } : { ...x }));
+}
 
 // ---------- Tablaturas en texto (ASCII) ----------
 const TAB_LINE = /^\s*([A-Ga-g][#b]?)?\s*[|:]?([-0-9|hpbr\/\\~x.()<>^v ]*[-|][-0-9|hpbr\/\\~x.()<>^v ]*)$/;
 
 /**
- * Lee una tablatura de 6 líneas (1ª cuerda arriba). Admite varios sistemas seguidos.
+ * Lee una tablatura de N líneas (una por cuerda del instrumento) (1ª cuerda arriba). Admite varios sistemas seguidos.
  * charsPerBeat: caracteres de la tablatura que equivalen a un pulso (no hay ritmo en las tablaturas de texto).
  */
-export function parseTab(text, charsPerBeat = 4) {
-  const lines = text.replace(/\t/g, '    ').split(/\r?\n/);
+export function parseTab(text, charsPerBeat = 4, nLines = OPEN_MIDI.length) {
+  const rows = text.replace(/\t/g, '    ').split(/\r?\n/);
   const blocks = [];
   let cur = [];
-  for (const raw of lines) {
+  for (const raw of rows) {
     const m = raw.match(TAB_LINE);
-    if (m && /[-]/.test(m[2])) { cur.push(m[2]); if (cur.length === 6) { blocks.push(cur); cur = []; } }
+    if (m && /[-]/.test(m[2])) { cur.push(m[2]); if (cur.length === nLines) { blocks.push(cur); cur = []; } }
     else cur = [];
   }
-  if (!blocks.length) throw new Error('No encontré 6 líneas de tablatura seguidas (de la 1ª a la 6ª cuerda).');
+  if (!blocks.length) throw new Error(`No encontré ${nLines} líneas de tablatura seguidas (de la 1ª a la ${nLines}ª cuerda).`);
   const notes = [];
   let offset = 0;
   for (const b of blocks) {
     const len = Math.max(...b.map(l => l.length));
     b.forEach((line, row) => {
-      const s = 5 - row;
+      const c = row + 1;
+      const s = OPEN_MIDI.length - c;
+      if (s < 0) return; // cuerda que este instrumento no tiene
       const re = /\d{1,2}/g;
       let m;
       while ((m = re.exec(line))) {
         const f = Number(m[0]);
         if (f > 24) continue;
-        notes.push({ t: (offset + m.index) / charsPerBeat, s, f, midi: midiAt(s, f) });
+        notes.push({ t: (offset + m.index) / charsPerBeat, s, c, f, midi: midiAt(s, f) });
       }
     });
     offset += len;
@@ -180,9 +223,10 @@ export function saveUserSolos(list) { localStorage.setItem(KEY, JSON.stringify(l
 
 // Arma un solo reproducible a partir de lo guardado.
 export function buildUserSolo(u) {
-  const notes = parseTab(u.tab, u.cpb || 4);
+  const notes = parseTab(u.tab, u.cpb || 4, u.lines || 6);
+  if (!notes.length) throw new Error('La tablatura no tiene notas para este instrumento.');
   const chords = u.chords ? parseChords(u.chords) : [];
   const sel = u.sel || { by: 'nota', tonicPc: 9, scaleId: 'pent_menor' };
   const boxRoot = sel.by === 'modo' ? ([0, 3, 4].includes(sel.modeIdx) ? mod(sel.tonicPc - 3, 12) : sel.tonicPc) : sel.scaleId === 'mayor' || sel.scaleId === 'pent_mayor' ? mod(sel.tonicPc - 3, 12) : sel.tonicPc;
-  return { id: u.id, title: u.title || 'Mi tablatura', bpm: u.bpm || 80, sel, boxRoot, chords, notes, user: true, desc: 'Tablatura propia.' };
+  return { id: u.id, inst: u.inst || 'guitarra', title: u.title || 'Mi tablatura', bpm: u.bpm || 80, sel, boxRoot, chords, notes, user: true, desc: 'Tablatura propia.' };
 }

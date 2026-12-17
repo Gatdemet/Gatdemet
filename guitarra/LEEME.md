@@ -18,6 +18,10 @@ App web instalable (PWA) para aprender guitarra. Funciona sin conexión una vez 
 - Solos en 3D: mástil en perspectiva con las notas que avanzan hacia su traste. 4 solos originales (blues en La,
   formas 1 y 2, Re dórico, Do mayor) y editor para pegar tablaturas propias. Velocidad, bucle por compases, sonido,
   pista, clic, etiqueta (traste, nota o grado), forma de pentatónica y detección (puntuar o esperar la nota).
+- Modo bajo (4 y 5 cuerdas), se elige al inicio, en Aprender o en Ajustes. Ruta propia de 8 niveles (0 a 7):
+  33 lecciones y 30 ejercicios (notas, pulso, raíz-quinta-octava, arpegios, escala mayor, blues y walking bass).
+  En modo bajo, Acordes pasa a ser un diccionario de arpegios y el diapasón muestra los arpegios de la tonalidad
+  en vez de las formas CAGED. Afinador, diapasón y detección se ajustan al instrumento. 2 líneas de bajo en 3D.
 - Pedal de control: MIDI por USB (Web MIDI) o pasapáginas Bluetooth (teclas), con asignación por aprendizaje.
 - Monitoreo en vivo (experimental) y medición de latencia de ida y vuelta.
 - Progreso, minutos de práctica y racha guardados en el teléfono.
@@ -31,5 +35,5 @@ Debe publicarse en un sitio con HTTPS (por ejemplo GitHub Pages). Luego, en Chro
 menú ⋮ → "Instalar app" o "Agregar a la pantalla principal".
 
 ## Pendiente de verificar con equipo real
-Detección con guitarra real, entrada y salida por USB OTG, pedal MIDI y latencia del monitoreo:
+Detección con guitarra y bajo reales, entrada y salida por USB OTG, pedal MIDI y latencia del monitoreo:
 se probaron solo con audio simulado en el navegador del computador.

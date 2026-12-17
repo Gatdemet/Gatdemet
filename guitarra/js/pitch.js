@@ -1,6 +1,6 @@
 // Entrada de audio (micrófono o interfaz/pedalera USB por OTG) y detección de altura (YIN).
 import { ac } from './audio.js';
-import { freqMidi } from './theory.js';
+import { freqMidi, midiFreq, OPEN_MIDI } from './theory.js';
 
 export function yin(buf, sr, minF = 70, maxF = 1400, threshold = 0.15) {
   const tauMax = Math.min(Math.floor(sr / minF), Math.floor(buf.length / 2));
@@ -62,8 +62,10 @@ class AudioInput {
     rms = Math.sqrt(rms / this.buf.length);
     let res = null;
     if (rms > 0.008) {
-      const y = yin(this.buf, ac().sampleRate);
-      if (y && y.freq > 60 && y.freq < 1500) {
+      // Límite inferior: un poco bajo la cuerda más grave del instrumento (bajo de 5: Si = 30,9 Hz).
+      const lo = Math.min(60, midiFreq(OPEN_MIDI[0]) * 0.85);
+      const y = yin(this.buf, ac().sampleRate, lo < 60 ? lo : 70);
+      if (y && y.freq > lo && y.freq < 1500) {
         const m = freqMidi(y.freq);
         const midi = Math.round(m);
         res = { freq: y.freq, midi, cents: Math.round((m - midi) * 100), rms, clarity: y.clarity };

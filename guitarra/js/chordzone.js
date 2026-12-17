@@ -1,5 +1,5 @@
 // Acordes de la tonalidad que caben en una zona del mástil (forma CAGED elegida).
-import { CAGED, cagedShape, latin, letter, midiAt, mod, noteName, pcOf } from './theory.js';
+import { CAGED, cagedShape, latin, letter, midiAt, mod, noteName, pcOf, OPEN_MIDI } from './theory.js';
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 const TRIAD = { '4,7': 'mayor', '3,7': 'menor', '3,6': 'dism', '4,8': 'aum' };
@@ -12,7 +12,7 @@ const fullName = (note, suf, notation) => {
 };
 
 // Función de cada nota dentro del acorde, según su intervalo desde la raíz.
-const FN = { 0: 'R', 3: '♭3', 4: '3', 6: '♭5', 7: '5', 8: '♯5', 10: '♭7', 11: '7' };
+export const FN = { 0: 'R', 3: '♭3', 4: '3', 6: '♭5', 7: '5', 8: '♯5', 10: '♭7', 11: '7' };
 
 /** Acordes diatónicos (tríadas y con 7ª) de una escala de 7 notas ya resuelta. */
 export function diatonicSet(r, notation = 'ambas') {
@@ -103,3 +103,24 @@ export function voicingsIn(chords, kind, lo, hi, maxFret = 22) {
 export const voicingMidis = v => v.positions.map(p => midiAt(p.s, p.f));
 export const voicingLabel = (v, sev = false) => `${sev ? v.chord.sevNumeral : v.chord.numeral} · ${sev ? v.chord.sevName : v.chord.name}`;
 export { noteName };
+
+// ---------- Arpegios (bajo) ----------
+export const ARP_TYPES = {
+  mayor: { iv: [0, 4, 7], suf: '' }, menor: { iv: [0, 3, 7], suf: 'm' }, dom7: { iv: [0, 4, 7, 10], suf: '7' },
+  m7: { iv: [0, 3, 7, 10], suf: 'm7' }, maj7: { iv: [0, 4, 7, 11], suf: 'maj7' }, m7b5: { iv: [0, 3, 6, 10], suf: 'm7♭5' },
+  dism: { iv: [0, 3, 6], suf: '°' },
+};
+// Tipo de arpegio para un acorde diatónico (diatonicSet usa 'mayor','menor','dism' y '7','m7','maj7','m7♭5').
+export const arpTypeOf = (t) => ({ '7': 'dom7', 'm7♭5': 'm7b5' }[t] || t);
+// Notas del arpegio en los trastes lo..hi de todas las cuerdas, con su función (R, 3, 5, 7).
+export function arpPositions(rootPc, type, lo, hi) {
+  const iv = ARP_TYPES[type].iv;
+  const out = [];
+  for (let s = 0; s < OPEN_MIDI.length; s++) for (let f = Math.max(0, lo); f <= hi; f++) {
+    const d = mod(midiAt(s, f) - rootPc, 12);
+    if (iv.includes(d)) out.push({ s, f, fn: FN[d], root: d === 0 });
+  }
+  return out;
+}
+// Arpegio ascendente desde una raíz (MIDI) hasta la octava, para escucharlo.
+export const arpMidis = (rootMidi, type) => [...ARP_TYPES[type].iv.map(i => rootMidi + i), rootMidi + 12];

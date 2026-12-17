@@ -1,5 +1,5 @@
 // Utilidades de interfaz compartidas.
-import { CAGED, cagedShape, latin, letter, midiAt, mod, pentBox, spellAt } from './theory.js';
+import { NS, CAGED, cagedShape, latin, letter, midiAt, mod, pentBox, spellAt } from './theory.js';
 import { settings } from './store.js';
 
 export const $ = (sel, el = document) => el.querySelector(sel);
@@ -32,7 +32,7 @@ export function scaleMarks(r, { frets = settings.frets, display = 'notas', form 
     const box = pentBox(r.boxRootPc, form, frets);
     if (box) inBox = new Set(box.map(p => `${p.s}:${p.f}`));
   }
-  for (let s = 0; s < 6; s++) {
+  for (let s = 0; s < NS(); s++) {
     for (let f = 0; f <= frets; f++) {
       const pc = mod(midiAt(s, f), 12);
       const iA = r.pcs.indexOf(pc);

@@ -2,6 +2,8 @@
 // En las preguntas, la primera opción es la correcta (se mezclan al mostrar).
 // {mastil} y {rasgueo} se reemplazan según el modo diestro/zurdo.
 
+import { LEVELS_BAJO } from './content_bajo.js';
+
 export const LEVELS = [
   {
     id: 0,
@@ -662,5 +664,6 @@ export const LEVELS = [
   },
 ];
 
-export const findLesson = id => { for (const l of LEVELS) for (const x of l.lessons || []) if (x.id === id) return { level: l, lesson: x }; return null; };
-export const findExercise = id => { for (const l of LEVELS) for (const x of l.exercises || []) if (x.id === id) return { level: l, exercise: x }; return null; };
+const ALL = () => [...LEVELS, ...LEVELS_BAJO];
+export const findLesson = id => { for (const l of ALL()) for (const x of l.lessons || []) if (x.id === id) return { level: l, lesson: x }; return null; };
+export const findExercise = id => { for (const l of ALL()) for (const x of l.exercises || []) if (x.id === id) return { level: l, exercise: x }; return null; };
