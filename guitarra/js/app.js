@@ -352,6 +352,7 @@ const cagedBoxFor = (L, q) => (q === 'menor' ? CAGED_TO_BOX_MINOR[L] : CAGED_TO_
 const fbState = {
   by: 'nota', tonicPc: 9, scaleId: 'pent_menor', modeIdx: 1, form: null, display: 'notas',
   cmpOn: false, cmp: { by: 'modo', tonicPc: 2, scaleId: 'menor', modeIdx: 1 }, caged: null,
+  hl: [], // grados resaltados (índices de la escala)
 };
 
 const TONIC_BTNS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(pc => {
@@ -400,7 +401,7 @@ function viewFretboard() {
   let droneTimer = null;
   const stopDrone = () => { clearInterval(droneTimer); droneTimer = null; };
 
-  function draw(rebuild = false) {
+  function draw(rebuild = false, keepScroll = false) {
     if (rebuild || !controls.innerHTML) buildControls();
     const r = resolveSelection(fbState);
     const isPent = r.boxRootPc != null;
@@ -410,10 +411,41 @@ function viewFretboard() {
     if (!q) fbState.caged = null;
     const caged = fbState.caged ? { rootPc: r.pcs[0], quality: q, which: fbState.caged } : null;
     const layer = caged ? cagedLayer(caged.rootPc, q, caged.which, settings.frets) : null;
-    fb.update({ frets: settings.frets, hand: settings.hand, bands: layer ? layer.bands : null, marks: scaleMarks(r, { display: fbState.display, form: fbState.form, cmp, caged }) });
-    if (layer && fbState.caged !== 'all' && layer.bands[0]) fb.scrollToFret(layer.bands[0].from + 1);
-    if (fbState.form != null) { const b = pentBox(r.boxRootPc, fbState.form, settings.frets); if (b) fb.scrollToFret(b[0].f + 1); }
-    const rows = r.notes.map((n, i) => `<span class="pill ${i ? '' : 'root'}"><b>${esc(nn(n))}</b><small>${r.degrees[i]}</small></span>`).join('');
+    fbState.hl = fbState.hl.filter(i => i < r.notes.length);
+    const hl = new Set(fbState.hl);
+    let marks = scaleMarks(r, { display: fbState.display, form: fbState.form, cmp, caged });
+    // Notas resaltadas: se marcan en su zona (forma o CAGED) y el resto queda tenue.
+    const found = new Map();
+    if (hl.size) {
+      marks = marks.map(m => {
+        const i = r.pcs.indexOf(mod(midiAt(m.s, m.f), 12));
+        const inZone = !/\bdim\b/.test(m.cls);
+        if (i >= 0 && hl.has(i) && inZone) {
+          if (!found.has(i)) found.set(i, []);
+          found.get(i).push(m);
+          return { ...m, cls: `${m.cls} hl hl-${i}` };
+        }
+        return { ...m, cls: /\bdim\b/.test(m.cls) ? m.cls : `${m.cls} dim` };
+      });
+    }
+    fb.update({ frets: settings.frets, hand: settings.hand, bands: layer ? layer.bands : null, marks });
+    if (!keepScroll) {
+      if (layer && fbState.caged !== 'all' && layer.bands[0]) fb.scrollToFret(layer.bands[0].from + 1);
+      if (fbState.form != null) { const b = pentBox(r.boxRootPc, fbState.form, settings.frets); if (b) fb.scrollToFret(b[0].f + 1); }
+    }
+    const rows = r.notes.map((n, i) => `<button class="pill ${i ? '' : 'root'} ${hl.has(i) ? `on hl-${i}` : ''}" data-i="${i}" aria-pressed="${hl.has(i)}"><b>${esc(nn(n))}</b><small>${r.degrees[i]}</small></button>`).join('');
+    const degMidi = i => 52 + mod(r.pcs[0] - 4, 12) + r.scale.intervals[i];
+    let hlInfo = '';
+    if (hl.size) {
+      const zone = fbState.form != null ? ` en la forma ${fbState.form + 1}` : fbState.caged && fbState.caged !== 'all' ? ` en la forma ${fbState.caged}` : ' en el mástil';
+      hlInfo = [...hl].sort((a, b) => a - b).map(i => {
+        const ps = found.get(i) || [];
+        const bySt = [0, 1, 2, 3, 4, 5].map(st => { const fs = ps.filter(m => m.s === st).map(m => (m.f === 0 ? 'al aire' : m.f)); return fs.length ? `${STRING_LABEL[st]}: ${fs.join(', ')}` : null; }).filter(Boolean);
+        return `<li><span class="sw hl-${i}"></span><b>${esc(nn(r.notes[i]))}</b> (${r.degrees[i]}): ${ps.length} posiciones${zone}<br><small class="muted">${bySt.join(' · ')}</small></li>`;
+      }).join('');
+      hlInfo = `<ul class="hl-list">${hlInfo}</ul>`;
+    }
+    const hlBtns = `<div class="row wrap hl-btns"><span class="small muted">Toca una nota para resaltarla.</span><button class="btn sm b-chord">Acorde (1-3-5)</button><button class="btn sm b-clear" ${hl.size ? '' : 'disabled'}>Limpiar</button></div>`;
     let extra = '';
     if (r.parent) extra += `<p>${esc(titleOf(r))} usa las notas de <b>${esc(nn(r.parent))} mayor</b>. Es la misma escala empezando desde ${esc(nn(r.tonic))}.</p>`;
     if (fbState.by === 'nota' && fbState.scaleId === 'menor') extra += `<p>Relativa mayor: <b>${esc(nn(bestTonic(mod(fbState.tonicPc + 3, 12), SCALES.mayor)))} mayor</b> (mismas notas).</p>`;
@@ -432,10 +464,24 @@ function viewFretboard() {
         <p class="small muted">La franja "Forma ${fbState.caged === 'all' ? 'C, A, G, E o D' : esc(fbState.caged)}" indica la <b>figura</b> que usa la mano: ${fbState.caged === 'all' ? 'la del acorde abierto de Do (C), La (A), Sol (G), Mi (E) o Re (D)' : `la del acorde abierto de ${({ C: 'Do (C)', A: 'La (A)', G: 'Sol (G)', E: 'Mi (E)', D: 'Re (D)' })[fbState.caged]}`}, trasladada por el mástil${q === 'menor' ? ' en su versión menor' : ''}. No es el nombre del acorde que suena.</p>`;
       if (fbState.caged !== 'all' && r.boxRootPc != null) {
         const k = cagedBoxFor(fbState.caged, q);
-        extra += `<p>La forma ${esc(fbState.caged)}${q === 'menor' ? 'm' : ''} coincide con la <b>forma ${k + 1}</b> de la pentatónica.</p>`;
+        extra += `<p>La forma ${esc(fbState.caged)}${q === 'menor' ? ' (versión menor)' : ''} coincide con la <b>forma ${k + 1}</b> de la pentatónica.</p>`;
       }
     }
-    info.innerHTML = `<div class="info-title">${esc(titleOf(r))}${fbState.form != null ? ` · forma ${fbState.form + 1}` : ''}</div><div class="pills">${rows}</div>${extra}`;
+    info.innerHTML = `<div class="info-title">${esc(titleOf(r))}${fbState.form != null ? ` · forma ${fbState.form + 1}` : ''}</div><div class="pills">${rows}</div>${hlBtns}${hlInfo}${extra}`;
+    info.querySelector('.pills').onclick = e => {
+      const b = e.target.closest('.pill'); if (!b) return;
+      const i = Number(b.dataset.i);
+      if (fbState.hl.includes(i)) fbState.hl = fbState.hl.filter(x => x !== i);
+      else { fbState.hl.push(i); playNote(degMidi(i), 0, 0.6); }
+      draw(false, true);
+    };
+    info.querySelector('.b-chord').onclick = () => {
+      const pick = n => { const c = r.degrees.map((d, i) => ({ d, i })).filter(x => x.d.replace(/[♯♭]/g, '') === String(n)); return (c.find(x => x.d === String(n)) || c[0])?.i; };
+      fbState.hl = [pick(1), pick(3), pick(5)].filter(i => i != null);
+      playChord(fbState.hl.map(degMidi), 0, 'down', 0.3, 0.18);
+      draw(false, true);
+    };
+    info.querySelector('.b-clear').onclick = () => { fbState.hl = []; draw(false, true); };
     if (droneTimer) { stopDrone(); startDrone(); }
   }
 
