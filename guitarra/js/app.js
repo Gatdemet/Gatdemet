@@ -1024,6 +1024,7 @@ function viewSettings() {
     <div class="card"><h2>Progreso y respaldo</h2><p class="small">El progreso, los ajustes y tus tablaturas se guardan solo en este teléfono. Descarga un respaldo y guárdalo fuera (correo, Drive) para recuperarlo si cambias de teléfono o se borran los datos.${settings.lastBackup ? ` Último respaldo: ${esc(settings.lastBackup)}.` : ''}</p>
       <div class="row wrap"><button class="btn primary b-export">Descargar respaldo</button><label class="btn b-import">Restaurar respaldo<input type="file" class="f-import" accept=".json,application/json,text/plain" hidden></label></div>
       <p><button class="btn danger b-reset">Reiniciar progreso</button></p></div>`;
+  if ('caches' in window) caches.keys().then(ks => { const v = ks.find(k => k.startsWith('guitarra-v')); if (v && view.isConnected) view.insertAdjacentHTML('beforeend', `<p class="small muted center app-ver">Versión de la app: ${esc(v.replace('guitarra-', ''))}</p>`); }).catch(() => {});
   $('.hand', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.hand = b.dataset.h; saveSettings(); $$('.hand button', view).forEach(x => x.classList.toggle('on', x === b)); toast(`Modo ${settings.hand}`); };
   $('.inst', view).onchange = e => changeInstrument(e.target.value);
   $('.frets', view).onchange = e => { settings.frets = Number(e.target.value); saveSettings(); };
@@ -1099,7 +1100,13 @@ function onboarding() {
 }
 
 // ---------- Inicio ----------
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+// Actualización: busca versión nueva en cada apertura y, si se instala, recarga una vez.
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const hadSW = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+}
 if (!settings.hand) settings.hand = null;
 initPedal();
 testFromUrl();
