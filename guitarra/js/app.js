@@ -18,7 +18,7 @@ import { viewPlan, viewChallenge, planCard } from './plan.js';
 import { viewJam } from './jam.js';
 import { viewImpros } from './impros.js';
 import { viewChordsTab } from './acordes.js';
-import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, viewTest, lockedHTML, FREE_CAGED } from './unlock.js';
+import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, viewTest, testFromUrl, lockedHTML, FREE_CAGED } from './unlock.js';
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
@@ -1054,6 +1054,7 @@ function onboarding() {
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (!settings.hand) settings.hand = null;
 initPedal();
+testFromUrl();
 onLicense(() => route());
 route();
 onboarding();

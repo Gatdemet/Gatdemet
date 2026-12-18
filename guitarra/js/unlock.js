@@ -179,6 +179,10 @@ export function viewUnlock(view) {
 }
 
 // ---------- Modo prueba (enlace oculto #/prueba) ----------
+// El APK de prueba abre la app con ?prueba=1: activa el modo prueba en ese teléfono.
+export function testFromUrl() {
+  if (new URLSearchParams(location.search).get('prueba') === '1' && !lic.pro) setLic({ pro: true, test: true, since: today() });
+}
 // Desbloquea todo en este teléfono o navegador para revisar las funciones pagadas sin comprar.
 // Dentro de la app de Google Play, sync() lo anula si la cuenta no tiene la compra.
 export function viewTest(view) {
