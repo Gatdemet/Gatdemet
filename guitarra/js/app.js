@@ -548,8 +548,9 @@ function viewFretboard() {
     <div class="card controls"></div>
     <div class="fb-host"></div>
     <div class="card cz"></div>
-    <div class="card info"></div>`;
-  const controls = $('.controls', view), info = $('.info', view), czBox = $('.cz', view);
+    <div class="card info"></div>
+    <div class="fbx" hidden></div>`;
+  const controls = $('.controls', view), info = $('.info', view), czBox = $('.cz', view), fbx = $('.fbx', view);
   let czList = [], czCtx = null, progTimers = [];
   const fb = mountFretboard($('.fb-host', view), {
     frets: settings.frets, hand: settings.hand, marks: [],
@@ -693,7 +694,47 @@ function viewFretboard() {
     };
     info.querySelector('.b-clear').onclick = () => { fbState.hl = []; draw(false, true); };
     if (droneTimer) { stopDrone(); startDrone(); }
+    drawBar(r);
   }
+
+  // Pantalla completa con el teléfono en horizontal: solo el diapasón y botones flotantes
+  // que abren los controles como panel inferior.
+  const SHORT = window.matchMedia('(orientation: landscape) and (max-height: 500px)');
+  function setPanel(p) {
+    if (p) document.body.dataset.fbp = p; else delete document.body.dataset.fbp;
+    fbx.querySelectorAll('button[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+    const x = fbx.querySelector('.fbx-x'); if (x) x.hidden = !p;
+    if (p) requestAnimationFrame(fitPanel);
+  }
+  // El panel ocupa solo el espacio bajo el diapasón (mínimo 130 px si el mástil está acercado).
+  function fitPanel() {
+    const svg = view.querySelector('.fb-scroll svg'); if (!svg) return;
+    const free = window.innerHeight - fbx.offsetHeight - svg.getBoundingClientRect().bottom - 4;
+    document.body.style.setProperty('--fbp-max', `${Math.max(130, free)}px`);
+  }
+  function drawBar(r) {
+    const cur = document.body.dataset.fbp || null;
+    const btns = [['nota', `🎵 ${titleOf(r)}`]];
+    if (!isBass()) btns.push(['caged', `CAGED${fbState.caged ? `: ${fbState.caged === 'all' ? 'todas' : fbState.caged}` : ''}`]);
+    btns.push(['acordes', isBass() ? 'Arpegios' : 'Acordes'], ['notas', `Notas${fbState.hl.length ? ` (${fbState.hl.length})` : ''}`]);
+    fbx.innerHTML = btns.map(([p, t]) => `<button class="btn sm ${cur === p ? 'on' : ''}" data-p="${p}">${esc(t)}</button>`).join('') + `<button class="btn sm fbx-x" ${cur ? '' : 'hidden'} aria-label="Cerrar panel">✕</button>`;
+  }
+  $('.fb-host', view).addEventListener('click', e => { if (e.target.closest('.fb-zoom') && document.body.dataset.fbp) requestAnimationFrame(fitPanel); });
+  fbx.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('fbx-x')) return setPanel(null);
+    const p = b.dataset.p;
+    setPanel(document.body.dataset.fbp === p ? null : p);
+    const panel = { nota: controls, caged: controls, acordes: czBox, notas: info }[p];
+    if (panel) panel.scrollTop = 0;
+  });
+  function applyFull() {
+    const on = SHORT.matches;
+    document.body.classList.toggle('fb-full', on);
+    fbx.hidden = !on;
+    if (!on) setPanel(null);
+  }
+  SHORT.addEventListener('change', applyFull);
 
   function buildControls() {
     const r = resolveSelection(fbState);
@@ -705,7 +746,7 @@ function viewFretboard() {
         <div class="seg disp"><button data-d="notas" class="${fbState.display === 'notas' ? 'on' : ''}">Notas</button><button data-d="grados" class="${fbState.display === 'grados' ? 'on' : ''}">Grados</button></div>
         <div class="seg"><button class="b-dn" title="Bajar un semitono">◀ Mover</button><button class="b-up" title="Subir un semitono">Mover ▶</button></div>
       </div>
-      ${isBass() ? '' : `<div class="row wrap"><span class="small muted">CAGED</span>
+      ${isBass() ? '' : `<div class="row wrap cg-row"><span class="small muted">CAGED</span>
         <div class="seg cgs">${['', 'all', ...CAGED].map(c => `<button class="cgb ${(fbState.caged || '') === c ? 'on' : ''}" data-c="${c}" ${scaleQuality(r) ? '' : 'disabled'}>${c === '' ? 'No' : c === 'all' ? 'Todas' : c}${!isPro() && c && c !== FREE_CAGED ? ' 🔒' : ''}</button>`).join('')}</div>
       </div>`}
       <div class="row wrap">
@@ -717,7 +758,7 @@ function viewFretboard() {
     bindSel(controls, fbState, 'a', draw);
     if (fbState.cmpOn) bindSel(controls, fbState.cmp, 'b', draw);
     controls.querySelector('.forms')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbState.form = b.dataset.k === '' ? null : Number(b.dataset.k); draw(true); });
-    controls.querySelector('.cgs')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (!isPro() && b.dataset.c && b.dataset.c !== FREE_CAGED) { location.hash = '#/desbloquear'; return; } fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; draw(true); });
+    controls.querySelector('.cgs')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (!isPro() && b.dataset.c && b.dataset.c !== FREE_CAGED) { location.hash = '#/desbloquear'; return; } fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; if (document.body.dataset.fbp === 'caged') setPanel(null); draw(true); });
     controls.querySelector('.disp').onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.display = b.dataset.d; draw(true); };
     controls.querySelector('.b-dn').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc - 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
     controls.querySelector('.b-up').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc + 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
@@ -827,7 +868,14 @@ function viewFretboard() {
     droneTimer = setInterval(play, 2400);
   }
   draw(true);
-  return stopDrone;
+  applyFull();
+  return () => {
+    stopDrone();
+    SHORT.removeEventListener('change', applyFull);
+    document.body.classList.remove('fb-full');
+    delete document.body.dataset.fbp;
+    document.body.style.removeProperty('--fbp-max');
+  };
 }
 
 // ---------- Pantalla: Afinador ----------
