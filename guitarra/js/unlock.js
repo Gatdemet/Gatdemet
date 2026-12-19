@@ -36,6 +36,7 @@ export const FREE_LIST = [
   'Acordes de la tonalidad básicos y "con color" con progresiones, y tríadas por cuerdas (guitarra)',
   'Improvisar sobre pistas (guitarra): 8 progresiones en cualquier tonalidad, con escucha, puntaje y grabación en "Mis improvisaciones"',
   'Compartir tus improvisaciones en video con el diapasón (guitarra)',
+  'Mapas para improvisar: la posición con el acorde debajo, notas de aterrizaje y paso al siguiente acorde; oído, tonalidad, acompañamiento y tarjetas',
   'Diapasón con escalas por nota y las 5 formas de la pentatónica',
   'Una forma CAGED completa (la forma E)',
   'Semana 1 del plan "Improvisa sobre un blues en 4 semanas"',

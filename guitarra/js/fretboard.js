@@ -78,9 +78,13 @@ export function fretboardSVG(opts) {
   for (const m of marks) {
     if (m.f > frets) continue;
     const cx = X(xc(m.f)), cy = y(m.s);
-    const r = mini ? 9 : 13;
+    const r = (mini ? 9 : 13) * (m.size || 1);
     p.push(`<g class="fb-mark ${m.cls || 'note'}" data-s="${m.s}" data-f="${m.f}">`);
-    p.push(`<circle cx="${cx}" cy="${cy}" r="${r}"/>`);
+    if (m.shape === 'sq') p.push(`<rect x="${cx - r + 1}" y="${cy - r + 1}" width="${2 * r - 2}" height="${2 * r - 2}" rx="3"/>`);
+    else if (m.shape === 'dia') p.push(`<polygon points="${cx},${cy - r - 1} ${cx + r + 1},${cy} ${cx},${cy + r + 1} ${cx - r - 1},${cy}"/>`);
+    else p.push(`<circle cx="${cx}" cy="${cy}" r="${r}"/>`);
+    if (m.ring2) p.push(`<circle cx="${cx}" cy="${cy}" r="${r + 3.5}" class="fb-ring2"/><circle cx="${cx}" cy="${cy}" r="${r + 6.5}" class="fb-ring2"/>`);
+    if (m.star && !mini) p.push(`<text x="${cx + r - 1}" y="${cy - r + 5}" class="fb-star">★</text>`);
     if (m.ring) p.push(`<circle cx="${cx}" cy="${cy}" r="${r + 3.5}" class="fb-ring ${m.ringCls || ''}"/>`);
     if (!mini && m.label != null) {
       if (m.sub) {
@@ -89,6 +93,18 @@ export function fretboardSVG(opts) {
       } else p.push(`<text x="${cx}" y="${cy + 4}" class="fb-l0">${esc(m.label)}</text>`);
     }
     p.push('</g>');
+  }
+  // flechas (de una nota a otra, p. ej. el paso al acorde siguiente)
+  if (!mini && opts.arrows) for (const a of opts.arrows) {
+    if (a.from.f > frets || a.to.f > frets) continue;
+    const x1 = X(xc(a.from.f)), y1 = y(a.from.s), x2 = X(xc(a.to.f)), y2 = y(a.to.s);
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len, r0 = 15;
+    const ax = x1 + ux * r0, ay = y1 + uy * r0, bx = x2 - ux * (r0 + 4), by = y2 - uy * (r0 + 4);
+    const mx = (ax + bx) / 2 - uy * 0 + 0, my = Math.min(ay, by) - 18;
+    const ang = Math.atan2(by - my, bx - mx);
+    const h1x = bx - 8 * Math.cos(ang - 0.45), h1y = by - 8 * Math.sin(ang - 0.45), h2x = bx - 8 * Math.cos(ang + 0.45), h2y = by - 8 * Math.sin(ang + 0.45);
+    p.push(`<g class="fb-arrow"><path d="M${ax},${ay} Q${mx},${my} ${bx},${by}"/><path d="M${h1x},${h1y} L${bx},${by} L${h2x},${h2y}"/>${a.label ? `<text x="${mx}" y="${my - 3}">${esc(a.label)}</text>` : ''}</g>`);
   }
   p.push('</svg>');
   return p.join('');

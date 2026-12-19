@@ -16,6 +16,7 @@ import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
 import { viewPlan, viewChallenge, planCard } from './plan.js';
 import { viewJam } from './jam.js';
+import { viewMapas } from './mapas.js';
 import { viewImpros } from './impros.js';
 import { viewChordsTab } from './acordes.js';
 import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, viewTest, testFromUrl, lockedHTML, FREE_CAGED } from './unlock.js';
@@ -37,7 +38,7 @@ const ROUTES = {
   plan: () => viewPlan(view), desafio: () => (isPro() ? viewChallenge(view) : viewLocked('El desafío final', '#/plan', '← Plan')),
   solos: () => viewSolos(view), solo: id => (canSolo(id) ? viewSolo(view, id) : viewLocked('Este solo en 3D', '#/solos', '← Solos')),
   soloedit: id => (isPro() ? viewSoloEdit(view, id) : viewLocked('Crear y editar tablaturas', '#/solos', '← Solos')),
-  desbloquear: () => viewUnlock(view), prueba: () => viewTest(view), pistas: () => viewJam(view), impros: () => viewImpros(view),
+  desbloquear: () => viewUnlock(view), prueba: () => viewTest(view), pistas: () => viewJam(view), impros: () => viewImpros(view), mapas: tab => viewMapas(view, tab),
 };
 
 function viewLocked(what, back, backLabel) {
@@ -49,7 +50,7 @@ function route() {
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
-  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'pistas', 'impros', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : ['desbloquear', 'prueba'].includes(name) ? 'ajustes' : name)));
+  $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'pistas', 'impros', 'mapas', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : ['desbloquear', 'prueba'].includes(name) ? 'ajustes' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
@@ -99,7 +100,7 @@ function viewHome() {
       <div><b>${Math.round(progress.minutes)}</b><span>minutos de práctica</span></div>
       <div><b>${streak()}</b><span>días seguidos</span></div>
     </div>
-    ${planCard()}${jamCard()}${startCard()}${backupReminder()}
+    ${planCard()}${jamCard()}${mapasCard()}${startCard()}${backupReminder()}
     <p class="lead">${isBass() ? 'Raíz, quinta, arpegios y escalas: los patrones del bajo también se mueven por el diapasón a cualquier tonalidad.' : 'Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.'}</p>
     <div class="levels">${LV().map(l => {
       if (l.soon) return `<div class="card level soon"><div class="lv-n">${lvNum(l)}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
@@ -136,6 +137,10 @@ function jamCard() {
   return `<a class="card plan-card jam-card" href="#/pistas"><span class="grow"><b>🎶 Improvisar sobre pistas</b><br><span class="muted small">Blues, pop, balada, cadencia andaluza y más, en cualquier tonalidad. El diapasón enciende las notas del acorde que suena y la app te escucha.</span></span><span class="muted">›</span></a>`;
 }
 
+function mapasCard() {
+  return `<a class="card plan-card jam-card" href="#/mapas"><span class="grow"><b>🗺️ Mapas para improvisar</b><br><span class="muted small">${isBass() ? 'Entrena el oído para los cambios de acorde y descubre la tonalidad de una canción.' : 'Tu posición de la pentatónica con el acorde que suena debajo: dónde aterrizar y cómo pasar al siguiente acorde. Más oído, tonalidad, acompañamiento y tarjetas.'}</span></span><span class="muted">›</span></a>`;
+}
+
 function startCard() {
   if (!onlyFirstOpen()) return '';
   return `<a class="card start-card" href="#/inicio"><span class="grow"><b>¿Ya tocas?</b><br><span class="muted small">Elige desde dónde partir y salta niveles con una prueba corta.</span></span><span class="muted">›</span></a>`;
@@ -156,7 +161,7 @@ function viewStart() {
       return `<div class="card"><b>${esc(p.t)}</b><p class="small muted">Nivel ${lvNum(l)} · ${esc(l.title)}. ${esc(p.d)}</p><a class="btn primary" href="${href}">${btn}</a></div>`;
     }).join('')}</div>
     <div class="card"><h2>Sin pruebas, ya disponibles</h2><p class="small">El diapasón, ${isBass() ? 'el diccionario de arpegios' : 'el diccionario de acordes, improvisar sobre pistas'}, el afinador y el metrónomo están abiertos desde el primer día. ${isBass() ? 'Las líneas' : 'Los solos'} en 3D y las herramientas avanzadas del diapasón son parte del <a href="#/desbloquear">desbloqueo completo</a>.</p>
-      <div class="row wrap"><a class="btn" href="#/diapason">Diapasón</a><a class="btn" href="#/acordes">${isBass() ? 'Arpegios' : 'Acordes'}</a>${isBass() ? '' : '<a class="btn" href="#/pistas">Improvisar sobre pistas</a>'}<a class="btn" href="#/solos">${isBass() ? 'Líneas' : 'Solos'} en 3D</a></div></div>`;
+      <div class="row wrap"><a class="btn" href="#/diapason">Diapasón</a><a class="btn" href="#/acordes">${isBass() ? 'Arpegios' : 'Acordes'}</a>${isBass() ? '' : '<a class="btn" href="#/pistas">Improvisar sobre pistas</a>'}<a class="btn" href="#/mapas">Mapas para improvisar</a><a class="btn" href="#/solos">${isBass() ? 'Líneas' : 'Solos'} en 3D</a></div></div>`;
 }
 
 // ---------- Respaldo del progreso ----------
