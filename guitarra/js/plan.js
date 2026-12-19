@@ -81,6 +81,20 @@ function shareCert() {
   else navigator.clipboard?.writeText(text).then(() => toast('Texto copiado'), () => toast(text));
 }
 
+// Lo que toca hoy en el plan, para el botón "Practicar hoy" del inicio (null si no aplica).
+const stepHref = x => (x.k === 'lesson' ? `#/leccion/${x.id}` : x.k === 'exercise' ? `#/ejercicio/${x.id}` : x.k === 'solo' ? `#/solo/${x.id}` : '#/desafio');
+export function todayPlan() {
+  if (isBass()) return null;
+  const s = st();
+  if (s.passed) return null;
+  if (!s.start) return { start: true, href: '#/plan', label: 'Empezar el plan de 4 semanas', sub: `${PLAN.title}: 20 sesiones de 15 minutos.` };
+  const nx = nextSession();
+  if (!nx) return { href: '#/desafio', label: 'Desafío final', sub: '2 vueltas del blues: la app te escucha.' };
+  if (!isPro() && nx.n > FREE_PLAN_SESSIONS) return { href: '#/plan', label: `Sesión ${nx.n}: ${nx.title}`, sub: 'Esta sesión es parte del desbloqueo completo.' };
+  const step = nx.steps.find(x => (x.k === 'lesson' ? !lessonPassed(x.id) : x.k === 'exercise' ? !exerciseDone(x.id) : false)) || nx.steps[0];
+  return { href: stepHref(step), label: `Sesión ${nx.n} de 20: ${nx.title}`, sub: step.t };
+}
+
 export function planCard() {
   if (isBass()) return '';
   const s = st();

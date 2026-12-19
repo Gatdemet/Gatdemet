@@ -14,7 +14,7 @@ import { listInputs, input } from './pitch.js';
 import { ACTIONS, initPedal, enableMidi, midiSupported, midiInputs, learn, cancelLearn, clearAction, sigLabel } from './pedal.js';
 import { monitor, reportedLatency, loopbackTest } from './monitor.js';
 import { viewSolos, viewSolo, viewSoloEdit } from './solo3d.js';
-import { viewPlan, viewChallenge, planCard } from './plan.js';
+import { viewPlan, viewChallenge, planCard, todayPlan } from './plan.js';
 import { viewJam } from './jam.js';
 import { viewMapas } from './mapas.js';
 import { viewImpros } from './impros.js';
@@ -23,7 +23,7 @@ import { isPro, canSolo, sync as syncLicense, onLicense, viewUnlock, viewTest, t
 import { diatonicSet, voicingsIn, voicingMidis, voicingLabel, ARP_TYPES, arpTypeOf, arpPositions, arpMidis } from './chordzone.js';
 import {
   settings, progress, saveSettings, addPractice, streak, lessonPassed, exerciseDone, recordLesson, unlock, resetProgress,
-  makeBackup, checkBackup, restoreBackup, backupSummary, today,
+  makeBackup, checkBackup, restoreBackup, backupSummary, today, saveProgress,
 } from './store.js';
 import { $, $$, esc, noteLabel, scaleMarks, shuffle, toast, fillHand, cagedLayer, scaleQuality } from './ui.js';
 
@@ -38,7 +38,7 @@ const ROUTES = {
   plan: () => viewPlan(view), desafio: () => (isPro() ? viewChallenge(view) : viewLocked('El desafío final', '#/plan', '← Plan')),
   solos: () => viewSolos(view), solo: id => (canSolo(id) ? viewSolo(view, id) : viewLocked('Este solo en 3D', '#/solos', '← Solos')),
   soloedit: id => (isPro() ? viewSoloEdit(view, id) : viewLocked('Crear y editar tablaturas', '#/solos', '← Solos')),
-  desbloquear: () => viewUnlock(view), prueba: () => viewTest(view), pistas: () => viewJam(view), impros: () => viewImpros(view), mapas: tab => viewMapas(view, tab),
+  desbloquear: () => viewUnlock(view), prueba: () => viewTest(view), pistas: a => viewJam(view, a), impros: () => viewImpros(view), mapas: tab => viewMapas(view, tab),
 };
 
 function viewLocked(what, back, backLabel) {
@@ -50,11 +50,50 @@ function route() {
   const [name = 'aprender', arg] = location.hash.replace(/^#\/?/, '').split('/');
   const fn = ROUTES[name] || viewHome;
   { const br = $('.brand'); if (br) br.textContent = isBass() ? `🎸 ${INSTRUMENTS[INSTRUMENT].short}` : '🎸 Guitarra'; }
+  { const b = isBass(), ta = $('.tabs a[data-r="acordes"]'), ts = $('.tabs a[data-r="solos"]');
+    if (ta) ta.innerHTML = `<span>✋</span>${b ? 'Arpegios' : 'Acordes'}`;
+    if (ts) ts.innerHTML = `<span>${b ? '🎵' : '🎸'}</span>${b ? 'Líneas' : 'Solos'}`; }
   $$('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.r === (['inicio', 'plan', 'desafio', 'pistas', 'impros', 'mapas', 'nivel', 'leccion', 'ejercicio', 'ubicacion'].includes(name) ? 'aprender' : ['solo', 'soloedit'].includes(name) ? 'solos' : ['desbloquear', 'prueba'].includes(name) ? 'ajustes' : name)));
   view.innerHTML = '';
   window.scrollTo(0, 0);
   const c = fn(arg ? decodeURIComponent(arg) : undefined);
   if (typeof c === 'function') cleanup = c;
+  rememberLast(name, arg ? decodeURIComponent(arg) : undefined);
+}
+
+// Lo último que usaste, para "Seguir donde quedé" en el inicio.
+function rememberLast(name, arg) {
+  let t = null, h = `#/${name}${arg && arg !== 'go' ? `/${arg}` : ''}`;
+  if (name === 'leccion') { const f = findLesson(arg); t = f && `Lección: ${f.lesson.title}`; }
+  else if (name === 'ejercicio') { const f = findExercise(arg); t = f && `Ejercicio: ${f.exercise.title}`; }
+  else if (name === 'pistas' && !isBass()) t = 'Improvisar sobre pistas';
+  else if (name === 'mapas') { t = 'Mapas para improvisar'; h = '#/mapas'; }
+  else if (name === 'solo') t = isBass() ? 'Línea en 3D' : 'Solo en 3D';
+  if (!t) return;
+  progress.last = { h, t, d: today() };
+  saveProgress();
+}
+
+// Siguiente lección o ejercicio sin aprobar en los niveles abiertos.
+function nextStep() {
+  for (const l of realLevels()) {
+    if (!isUnlocked(l.id)) continue;
+    const ls = l.lessons.find(x => !lessonPassed(x.id));
+    if (ls) return { href: `#/leccion/${ls.id}`, label: `Lección: ${ls.title}`, sub: `Nivel ${lvNum(l)} · ${l.title}` };
+    const ex = l.exercises.find(x => !exerciseDone(x.id));
+    if (ex) return { href: `#/ejercicio/${ex.id}`, label: `Ejercicio: ${ex.title}`, sub: `Nivel ${lvNum(l)} · ${l.title}` };
+  }
+  return null;
+}
+
+// Un solo botón grande arriba del inicio: qué practicar hoy, seguir donde quedaste y tocar ya.
+function todayCard() {
+  const main = todayPlan() || nextStep() || (isBass() ? null : { href: '#/pistas/go', label: 'Tocar ya sobre la pista', sub: 'La pista empieza al tiro con la última progresión que usaste.' });
+  const last = progress.last && progress.last.h !== main?.href ? progress.last : null;
+  const quick = !isBass() && main?.href !== '#/pistas/go';
+  return `<div class="card today-card"><div class="small muted">Tu práctica de hoy</div>
+    ${main ? `<a class="btn primary wide today-go" href="${main.href}">▶ ${esc(main.label)}</a><div class="small muted">${esc(main.sub)}</div>` : ''}
+    <div class="row wrap today-more">${last ? `<a class="btn" href="${last.h}">↺ Seguir: ${esc(last.t)}</a>` : ''}${quick ? '<a class="btn" href="#/pistas/go">🎶 Tocar ya sobre la pista</a>' : ''}</div></div>`;
 }
 window.addEventListener('hashchange', route);
 
@@ -100,7 +139,7 @@ function viewHome() {
       <div><b>${Math.round(progress.minutes)}</b><span>minutos de práctica</span></div>
       <div><b>${streak()}</b><span>días seguidos</span></div>
     </div>
-    ${planCard()}${jamCard()}${mapasCard()}${startCard()}${backupReminder()}
+    ${todayCard()}${todayPlan()?.start ? '' : planCard()}${jamCard()}${startCard()}${backupReminder()}
     <p class="lead">${isBass() ? 'Raíz, quinta, arpegios y escalas: los patrones del bajo también se mueven por el diapasón a cualquier tonalidad.' : 'Un patrón se aprende una vez y se mueve por el diapasón para tocar en cualquier tonalidad.'}</p>
     <div class="levels">${LV().map(l => {
       if (l.soon) return `<div class="card level soon"><div class="lv-n">${lvNum(l)}</div><div><b>${esc(l.title)}</b><div class="muted small">Próxima entrega</div></div></div>`;
@@ -133,12 +172,13 @@ const START_PROFILES = {
 const onlyFirstOpen = () => realLevels().slice(1).every(l => !isUnlocked(l.id));
 
 function jamCard() {
-  if (isBass()) return '';
-  return `<a class="card plan-card jam-card" href="#/pistas"><span class="grow"><b>🎶 Improvisar sobre pistas</b><br><span class="muted small">Blues, pop, balada, cadencia andaluza y más, en cualquier tonalidad. El diapasón enciende las notas del acorde que suena y la app te escucha.</span></span><span class="muted">›</span></a>`;
-}
-
-function mapasCard() {
-  return `<a class="card plan-card jam-card" href="#/mapas"><span class="grow"><b>🗺️ Mapas para improvisar</b><br><span class="muted small">${isBass() ? 'Entrena el oído para los cambios de acorde y descubre la tonalidad de una canción.' : 'Tu posición de la pentatónica con el acorde que suena debajo: dónde aterrizar y cómo pasar al siguiente acorde. Más oído, tonalidad, acompañamiento y tarjetas.'}</span></span><span class="muted">›</span></a>`;
+  if (isBass()) return `<a class="card plan-card jam-card" href="#/mapas/oido"><span class="grow"><b>👂 Oído y tonalidad</b><br><span class="muted small">Entrena el oído para los cambios de acorde y descubre la tonalidad de una canción.</span></span><span class="muted">›</span></a>`;
+  return `<div class="card imp-card"><b>🎶 Improvisar</b>
+    <div class="list imp-list">
+      <a class="item" href="#/pistas"><span class="grow"><b>Sobre pistas</b><br><small class="muted">Toca libre sobre blues, pop, balada y más; la app te escucha y te da un puntaje.</small></span><span class="muted">›</span></a>
+      <a class="item" href="#/mapas/mapa"><span class="grow"><b>Con mapa</b><br><small class="muted">Compás a compás: qué notas usar, dónde aterrizar y cómo pasar al siguiente acorde.</small></span><span class="muted">›</span></a>
+      <a class="item" href="#/mapas/tono"><span class="grow"><b>Preparar un tema</b><br><small class="muted">Escribe los acordes de tu canción: tonalidad, capo y su mapa.</small></span><span class="muted">›</span></a>
+    </div></div>`;
 }
 
 function startCard() {
@@ -744,15 +784,17 @@ function viewFretboard() {
   function buildControls() {
     const r = resolveSelection(fbState);
     const isPent = r.boxRootPc != null;
+    const adv = !!settings.fbAdv || !!fbState.caged || fbState.display === 'grados';
     controls.innerHTML = `
       ${selControls(fbState, 'a')}
       ${isPent && !isBass() ? `<div class="seg forms"><button data-k="" class="${fbState.form == null ? 'on' : ''}">Todas</button>${[0, 1, 2, 3, 4].map(k => `<button data-k="${k}" class="${fbState.form === k ? 'on' : ''}">Forma ${k + 1}</button>`).join('')}</div>` : ''}
-      <div class="row wrap">
+      <button class="btn sm adv-tg">${adv ? 'Menos opciones ▴' : 'Más opciones: grados, mover y CAGED ▾'}</button>
+      <div class="row wrap adv-only">
         <div class="seg disp"><button data-d="notas" class="${fbState.display === 'notas' ? 'on' : ''}">Notas</button><button data-d="grados" class="${fbState.display === 'grados' ? 'on' : ''}">Grados</button></div>
         <div class="seg"><button class="b-dn" title="Bajar un semitono">◀ Mover</button><button class="b-up" title="Subir un semitono">Mover ▶</button></div>
       </div>
-      ${isBass() ? '' : `<div class="row wrap cg-row"><span class="small muted">CAGED</span>
-        <div class="seg cgs">${['', 'all', ...CAGED].map(c => `<button class="cgb ${(fbState.caged || '') === c ? 'on' : ''}" data-c="${c}" ${scaleQuality(r) ? '' : 'disabled'}>${c === '' ? 'No' : c === 'all' ? 'Todas' : c}${!isPro() && c && c !== FREE_CAGED ? ' 🔒' : ''}</button>`).join('')}</div>
+      ${isBass() ? '' : `<div class="row wrap cg-row adv-only"><span class="small muted">CAGED</span>
+        <div class="seg cgs">${(isPro() ? ['', 'all', ...CAGED] : ['', FREE_CAGED, 'lock']).map(c => c === 'lock' ? '<button class="cgb" data-c="lock">C · A · G · D · Todas 🔒</button>' : `<button class="cgb ${(fbState.caged || '') === c ? 'on' : ''}" data-c="${c}" ${scaleQuality(r) ? '' : 'disabled'}>${c === '' ? 'No' : c === 'all' ? 'Todas' : c}${!isPro() && c && c !== FREE_CAGED ? ' 🔒' : ''}</button>`).join('')}</div>
       </div>`}
       <div class="row wrap">
         <button class="btn b-play">▶ Escala</button>
@@ -763,6 +805,8 @@ function viewFretboard() {
     bindSel(controls, fbState, 'a', draw);
     if (fbState.cmpOn) bindSel(controls, fbState.cmp, 'b', draw);
     controls.querySelector('.forms')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; fbState.form = b.dataset.k === '' ? null : Number(b.dataset.k); draw(true); });
+    controls.classList.toggle('adv', adv);
+    controls.querySelector('.adv-tg').onclick = () => { settings.fbAdv = !adv; if (!settings.fbAdv) { fbState.caged = null; fbState.display = 'notas'; } saveSettings(); buildControls(); draw(true); };
     controls.querySelector('.cgs')?.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (!isPro() && b.dataset.c && b.dataset.c !== FREE_CAGED) { location.hash = '#/desbloquear'; return; } fbState.caged = b.dataset.c || null; fbState.cz.note = null; fbState.cz.key = null; if (document.body.dataset.fbp === 'caged') setPanel(null); draw(true); });
     controls.querySelector('.disp').onclick = e => { const b = e.target.closest('button'); if (!b) return; fbState.display = b.dataset.d; draw(true); };
     controls.querySelector('.b-dn').onclick = () => { fbState.tonicPc = mod(fbState.tonicPc - 1, 12); draw(true); toast(`Ahora: ${titleOf(resolveSelection(fbState))}`); };
@@ -1002,6 +1046,8 @@ function viewSettings() {
         <option value="latina" ${settings.notation === 'latina' ? 'selected' : ''}>Solo Do-Re-Mi</option>
         <option value="americana" ${settings.notation === 'americana' ? 'selected' : ''}>Solo C-D-E</option></select></label>
       <label class="fld"><span>Entrada de audio</span><select class="dev"><option value="">Entrada predeterminada</option></select></label>
+      <label class="chk"><input type="checkbox" class="c-atril" ${settings.atril !== false ? 'checked' : ''}> Modo atril al tocar la pista (mástil grande y acorde en grande)</label>
+      <label class="chk"><input type="checkbox" class="c-amic" ${settings.autoMic !== false ? 'checked' : ''}> Los ejercicios empiezan a escuchar solos (si ya diste permiso de micrófono)</label>
     </div>
     <div class="card">
       <h2>Conexión USB OTG</h2>
@@ -1033,6 +1079,8 @@ function viewSettings() {
   $('.hand', view).onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.hand = b.dataset.h; saveSettings(); $$('.hand button', view).forEach(x => x.classList.toggle('on', x === b)); toast(`Modo ${settings.hand}`); };
   $('.inst', view).onchange = e => changeInstrument(e.target.value);
   $('.frets', view).onchange = e => { settings.frets = Number(e.target.value); saveSettings(); };
+  $('.c-atril', view).onchange = e => { settings.atril = e.target.checked; saveSettings(); };
+  $('.c-amic', view).onchange = e => { settings.autoMic = e.target.checked; saveSettings(); };
   $('.notation', view).onchange = e => { settings.notation = e.target.value; saveSettings(); location.reload(); };
   const dev = $('.dev', view);
   listInputs().then(list => {

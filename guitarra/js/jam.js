@@ -9,6 +9,7 @@ import { Metronome } from './metronome.js';
 import { settings, progress, saveProgress, today } from './store.js';
 import { $, esc, noteLabel, scaleMarks } from './ui.js';
 import { saveTake, recMime, askPersist } from './impros.js';
+import { mountStage } from './stage.js';
 
 const nn = n => noteName(n, settings.notation);
 // c(semitonos desde la tónica, tipo, compases)
@@ -59,7 +60,7 @@ const DETECT_LAG = 0.13;
 const pct = x => `${Math.round(x * 100)} %`;
 const keyLabel = (pc, p) => `${nn(bestTonic(pc, p.minor ? SCALES.menor : SCALES.mayor))}${p.dom ? '' : p.minor ? ' menor' : ' mayor'}`;
 
-export function viewJam(view) {
+export function viewJam(view, arg) {
   if (isBass()) {
     view.innerHTML = '<h1>Improvisar sobre pistas</h1><p class="lead">Por ahora esta herramienta es para guitarra. Cambia el instrumento en Ajustes o en Aprender para usarla.</p>';
     return;
@@ -74,20 +75,28 @@ export function viewJam(view) {
   view.innerHTML = `<h1>Improvisar sobre pistas</h1>
     <p class="lead small">Elige una progresión y una tonalidad. La pista suena, el diapasón muestra la escala y enciende en naranja las notas del acorde que está sonando.</p>
     <div class="card jam-ctl"></div>
-    <div class="bar-info"><span class="muted cnt"></span><span class="big chord-n"></span><span class="muted next-n"></span></div>
-    <div class="fbwrap"></div>
-    <div class="ch-live row wrap small jam-live" hidden><span>Notas: <b class="v-n">0</b></span><span>En la escala: <b class="v-s">–</b></span><span>Compases que empiezan en nota del acorde: <b class="v-l">–</b></span></div>
-    <div class="row wrap"><button class="btn primary b-go" data-pedal="toggle">▶ Tocar pista</button>
+    <div class="bar-info st-show st-head"><span class="muted cnt"></span><span class="big chord-n"></span><span class="muted next-n"></span></div>
+    <div class="fbwrap st-show"></div>
+    <div class="ch-live row wrap small jam-live st-show" hidden><span>Notas: <b class="v-n">0</b></span><span>En la escala: <b class="v-s">–</b></span><span>Compases que empiezan en nota del acorde: <b class="v-l">–</b></span></div>
+    <div class="row wrap jam-opts"><button class="btn primary b-go" data-pedal="toggle">▶ Tocar pista</button>
       <label>Tempo <select class="tempo">${[60, 70, 75, 80, 85, 90, 100, 110, 120].map(b => `<option ${b === state.bpm ? 'selected' : ''}>${b}</option>`).join('')}</select> BPM</label>
       <label class="chk"><input type="checkbox" class="c-click" ${state.click ? 'checked' : ''}> Clic</label>
       <label class="chk"><input type="checkbox" class="c-listen" ${state.listen ? 'checked' : ''}> 🎤 Escuchar y medir</label>
       <label class="chk"><input type="checkbox" class="c-rec" ${state.rec ? 'checked' : ''} ${state.listen ? '' : 'disabled'}> ⏺ Guardar grabación</label></div>
-    <div class="heard muted"></div>
+    <div class="heard muted st-show"></div>
     <div class="jam-res"></div>
+    <div class="stx" hidden></div>
     <p class="small"><a href="#/impros">🎧 Mis improvisaciones ›</a></p>
     <p class="muted small">Con "Escuchar y medir", la app cuenta tus notas, cuántas caen en la escala o en el acorde, y cuántos compases empiezas en una nota del acorde (en el primer medio compás). Usa audífonos o la entrada USB: si la pista sale por el parlante, el micrófono también la escucha. "Guardar grabación" guarda el audio (pista y guitarra) y las notas en este teléfono, en "Mis improvisaciones".</p>`;
 
   const fb = mountFretboard($('.fbwrap', view), { frets: settings.frets, hand: settings.hand, marks: [], onTap: (s, f) => playNote(midiAt(s, f)) });
+  const stage = mountStage({
+    bar: $('.stx', view), fb: $('.fbwrap', view),
+    panels: { prog: $('.jam-ctl', view), opc: $('.jam-opts', view) },
+    barHTML: () => { const p = P(); return `<button class="btn sm primary stx-go">${running ? '■ Detener' : '▶ Tocar'}</button><button class="btn sm" data-p="prog">🎵 ${esc(keyLabel(state.key, p))} · ${esc(p.name)}</button><button class="btn sm" data-p="opc">⏱ ${state.bpm} · ${state.listen ? '🎤' : 'sin micro'}</button>`; },
+    onLayout: () => draw(true),
+  });
+  $('.stx', view).addEventListener('click', e => { if (e.target.closest('.stx-go')) $('.b-go', view).click(); });
 
   function controls() {
     const p = P();
@@ -168,6 +177,7 @@ export function viewJam(view) {
     listening = false;
     $('.b-go', view).textContent = '▶ Tocar pista';
     $('.tempo', view).disabled = false;
+    stage.setAtril(false); stage.refresh();
     if (msg != null) $('.heard', view).textContent = msg;
     bar = -1; draw();
   }
@@ -187,7 +197,7 @@ export function viewJam(view) {
       <p class="small">${r.notes} notas · ${pct(r.inPct)} dentro de la escala o del acorde · ${r.hits}/${r.judged} compases empezando en nota del acorde${better && r.notes >= 10 && prev ? ' · <b>¡tu mejor resultado en esta progresión!</b>' : ''}</p>
       <p class="small muted">${tip}</p><p class="small jam-saved"></p></div>`;
   }
-  function restart() { stop(''); controls(); draw(true); }
+  function restart() { stop(''); controls(); draw(true); stage.refresh(); }
 
   // ---------- Grabación ----------
   function startTake() {
@@ -236,9 +246,9 @@ export function viewJam(view) {
     } else save(null);
   }
 
-  $('.tempo', view).onchange = e => { state.bpm = Number(e.target.value); metro.bpm = state.bpm; };
+  $('.tempo', view).onchange = e => { state.bpm = Number(e.target.value); metro.bpm = state.bpm; stage.refresh(); };
   $('.c-click', view).onchange = e => { state.click = e.target.checked; if (running && bar >= 0) metro.mute = !state.click; };
-  $('.c-listen', view).onchange = e => { state.listen = e.target.checked; $('.c-rec', view).disabled = !state.listen; };
+  $('.c-listen', view).onchange = e => { state.listen = e.target.checked; $('.c-rec', view).disabled = !state.listen; stage.refresh(); };
   $('.c-rec', view).onchange = e => { state.rec = e.target.checked; };
   $('.b-go', view).onclick = async () => {
     if (running) { stop(''); return; }
@@ -274,7 +284,10 @@ export function viewJam(view) {
     if (take) { take.t0 = metro.next + 4 * take.spb; take.rec?.start(1000); take.lead = take.t0 - ac().currentTime; }
     $('.tempo', view).disabled = true;
     $('.b-go', view).textContent = '■ Detener';
+    if (!stage.landscape && settings.atril !== false) stage.setAtril(true);
+    stage.setPanel(null); stage.refresh();
   };
   controls(); draw(true);
-  return () => stop(null);
+  if (arg === 'go') { history.replaceState(null, '', '#/pistas'); setTimeout(() => { if (!running) $('.b-go', view)?.click(); }, 50); }
+  return () => { stop(null); stage.destroy(); };
 }

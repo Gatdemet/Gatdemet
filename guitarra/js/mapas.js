@@ -4,6 +4,7 @@
 // a una nota del acorde siguiente. Además: oído, tonalidad, acompañamiento y tarjetas de repaso.
 import { CAGED, CHORD_TYPES, SCALES, STRING_LABEL, bestTonic, cagedShape, chordName, chordSpec, isBass, midiAt, mod, noteName, NS, pentBox, spellScale, specMidis } from './theory.js';
 import { mountFretboard, chordSVG } from './fretboard.js';
+import { mountStage } from './stage.js';
 import { ac, click, playChord, playNote } from './audio.js';
 import { settings, progress, saveProgress } from './store.js';
 import { $, esc, shuffle, toast } from './ui.js';
@@ -229,7 +230,8 @@ function tabMapa(el) {
     <p class="lead small">La posición de la pentatónica que ya conoces, con el acorde que está sonando debajo. Toca un compás para ver su mapa, o ▶ para recorrerlo con la pista.</p>
     <div class="row wrap mp-play"></div>
     <div class="mp-strip"></div>
-    <div class="mp-fb"></div>
+    <div class="st-head st-head-only st-show mp-head"></div>
+    <div class="mp-fb st-show"></div>
     <div class="card mp-txt"></div>
     ${LEGEND}
     <div class="card mp-ctl"></div>
@@ -239,6 +241,7 @@ function tabMapa(el) {
       <li><b>Termina cada frase en el doble anillo</b> (la 3ª del acorde). Primero sobre un solo acorde, en bucle.</li>
       <li><b>Cuando cambie el acorde, sigue la flecha:</b> 1 o 2 trastes y ya estás en el acorde nuevo.</li></ol>
       <p>Una cosa a la vez: primero aterrizar, después la flecha. Sube el tempo solo cuando te salga sin pensar.</p></details>
+    <div class="stx" hidden></div>
     <details class="card small"><summary><b>¿Te perdiste en medio de la canción?</b></summary>
       <ul><li>Toca la fundamental de la tonalidad y escucha: si choca, el acorde cambió.</li>
       <li>En un blues, el compás 9 (el V) es el más fácil de reconocer: vuelve a contar desde ahí.</li>
@@ -247,6 +250,14 @@ function tabMapa(el) {
       <li>Si el acorde no está en la lista, busca la nota que comparte con el anterior y sostenla.</li></ul></details>`;
   const fb = mountFretboard($('.mp-fb', el), { frets: settings.frets, hand: settings.hand, marks: [], onTap: (s, f) => playNote(midiAt(s, f)) });
   zoomIn($('.mp-fb', el));
+  el.classList.add('st-path');
+  const stage = mountStage({
+    bar: $('.stx', el), fb: $('.mp-fb', el),
+    panels: { bars: $('.mp-strip', el), song: $('.mp-ctl', el), txt: $('.mp-txt', el), opc: $('.mp-play', el) },
+    barHTML: () => { const p = progOf(st.prog); return `<button class="btn sm primary stx-go">${playing ? '■ Detener' : '▶ Recorrer'}</button><button class="btn sm" data-p="bars">Compases</button><button class="btn sm" data-p="song">🎵 ${esc(keyName(st.key, p.minor))} · posición ${st.k + 1}</button><button class="btn sm" data-p="txt">Explicación</button><button class="btn sm" data-p="opc">⏱ ${st.bpm}</button>`; },
+    onLayout: () => draw(true),
+  });
+  $('.stx', el).addEventListener('click', e => { if (e.target.closest('.stx-go')) (playing ? stop() : play()); });
 
   function ctl() {
     const p = progOf(st.prog);
@@ -268,7 +279,7 @@ function tabMapa(el) {
     $('.m-k', el).onclick = e => { const b = e.target.closest('button'); if (!b) return; st.k = Number(b.dataset.k); ctl(); draw(true); };
     $('.m-disp', el).onclick = e => { const b = e.target.closest('button'); if (!b) return; st.display = b.dataset.d; ctl(); draw(); };
     $('.m-extra', el).onchange = e => { st.extra = e.target.checked; draw(); };
-    $('.m-bpm', el).onchange = e => { st.bpm = Number(e.target.value); lp.bpm = st.bpm; };
+    $('.m-bpm', el).onchange = e => { st.bpm = Number(e.target.value); lp.bpm = st.bpm; stage?.refresh(); };
     $('.m-go', el).onclick = () => (playing ? stop() : play());
     $('.m-hear', el).onclick = () => { const p = progOf(st.prog), c = barChord(p, st.key, p.bars[bar]); playChord(chordMidis(c.pc, c.t), 0, 'down', 0.35); playNote(bassOf(c.pc), 0, 0.4, 1.2); };
   }
@@ -287,6 +298,7 @@ function tabMapa(el) {
     fb.update({ frets: settings.frets, hand: settings.hand, marks: m.marks, arrows: m.arrows, range: [m.lo, m.hi] });
     if (scroll) fb.scrollToFret(m.lo + 2);
     const nextBars = j - bar;
+    $('.mp-head', el).innerHTML = `<span class="muted">Compás ${bar + 1}/${p.bars.length}</span><span class="big">${esc(cName(cur.pc, cur.t).split(' (')[0])}</span><span class="muted">${m.third ? `aterriza en ${esc(m.third.name.split(' (')[0])} (${esc(m.third.fn)})` : 'termina en la 1'} · luego ${esc(cName(next.pc, next.t).split(' (')[0])}</span>`;
     $('.mp-txt', el).innerHTML = `<div class="small muted">Compás ${bar + 1} de ${p.bars.length} · ${esc(keyName(st.key, p.minor))} · posición ${st.k + 1}, trastes ${m.lo}–${m.hi}${nextBars > 1 ? ` · dura ${nextBars} compases` : ''}</div>${mapText(m, cur, next, degreeOf(p, p.bars[bar]))}`;
   }
   // Pista: compás de cuenta, luego acorde en 1 y 3 con el bajo en la fundamental.
@@ -303,10 +315,10 @@ function tabMapa(el) {
     if (b < 0) return;
     bar = b % p.bars.length; strip(); draw();
   };
-  function play() { playing = true; lp.bpm = st.bpm; bar = 0; lp.start(); ctl(); strip(); draw(true); }
-  function stop() { if (!playing) return; playing = false; lp.stop(); ctl(); }
+  function play() { playing = true; lp.bpm = st.bpm; bar = 0; lp.start(); ctl(); strip(); if (!stage.landscape && settings.atril !== false) stage.setAtril(true); stage.setPanel(null); draw(true); }
+  function stop() { if (!playing) return; playing = false; lp.stop(); ctl(); stage.setAtril(false); stage.refresh(); }
   ctl(); strip(); draw(true);
-  return stop;
+  return () => { stop(); stage.destroy(); el.classList.remove('st-path'); };
 }
 
 // ---------- Oído ----------

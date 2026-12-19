@@ -138,9 +138,9 @@ export const lockTag = () => (isPro() ? '' : ' 🔒');
 
 export function viewUnlock(view) {
   view.innerHTML = `<h1>Desbloqueo completo</h1>
+    <div class="card"><h2>Siempre gratis</h2><p class="small muted">Todo esto lo usas sin pagar:</p><ul class="small">${FREE_LIST.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
     <div class="card unlock-st"></div>
-    <div class="card"><h2>Incluye</h2><ul class="small pro-list">${PRO_LIST.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
-    <div class="card"><h2>Siempre gratis</h2><ul class="small">${FREE_LIST.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    <div class="card"><h2>El desbloqueo completo suma</h2><ul class="small pro-list">${PRO_LIST.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
     <p class="small muted">Pago único, sin suscripción, cobrado por Google Play. El desbloqueo queda en tu cuenta de Google Play: si reinstalas la app o cambias de teléfono, usa "Restaurar compra" con la misma cuenta. El respaldo del progreso no incluye la compra.</p>`;
   const box = $('.unlock-st', view);
   let busy = false;

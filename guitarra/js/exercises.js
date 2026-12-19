@@ -137,12 +137,15 @@ function runListen(el, ex) {
     <div class="row wrap">
       <button class="btn primary b-mic">🎤 Empezar a escuchar</button>
       <button class="btn b-hear">Oír la nota</button>
-      <button class="btn b-skip" data-pedal="next">Siguiente (manual)</button>
+      <button class="btn b-skip" data-pedal="next">Saltar esta nota</button>
       ${ex.bpm ? `<label class="chk"><input type="checkbox" class="c-metro"> Metrónomo ${ex.bpm} BPM</label>` : ''}
     </div>
+    <p class="small muted ex-tip">Cuando la app oye la nota correcta, pasa sola a la siguiente: no necesitas tocar la pantalla. «Saltar esta nota» es solo por si el micrófono no te oye.</p>
+    <div class="ex-live"><span class="ex-note">–</span><div class="lvl" title="Nivel de la entrada de audio"><i></i></div></div>
     <div class="heard muted">Sin escuchar todavía.</div>`;
   const fb = mountFretboard(el.querySelector('.fbwrap'), { frets: settings.frets, hand: settings.hand, marks: [] });
   const heard = el.querySelector('.heard');
+  const noteEl = el.querySelector('.ex-note'), lvl = el.querySelector('.lvl i');
 
   function render() {
     const cur = steps[i];
@@ -177,6 +180,7 @@ function runListen(el, ex) {
     st.reset();
     render();
     if (i >= steps.length) { stopAll(); finish(el, ex, { score: 1 }, 'Tocaste toda la secuencia.'); }
+    else if (input.running) { noteEl.textContent = '✓'; noteEl.className = 'ex-note ok'; }
   }
   const metro = new Metronome();
   function stopAll() { metro.stop(); }
@@ -185,7 +189,9 @@ function runListen(el, ex) {
   el.querySelector('.b-mic').onclick = async e => {
     if (!(await startInput(heard))) return;
     e.target.disabled = true;
+    e.target.textContent = '🎤 Escuchando…';
     const off = input.on((res, rms) => {
+      lvl.style.width = `${Math.max(0, Math.min(100, ((20 * Math.log10(Math.max(rms, 1e-5)) + 60) / 50) * 100))}%`;
       if (i >= steps.length) return;
       if (waitAttack) {
         minRms = Math.min(minRms, rms);
@@ -193,7 +199,11 @@ function runListen(el, ex) {
         if ((rms > minRms * 1.8 && rms > 0.012) || newNote || !res) waitAttack = false;
         if (waitAttack) return;
       }
-      if (res) heard.textContent = `Escucho: ${sharpName(res.midi)} ${res.cents > 0 ? '+' : ''}${res.cents} cents`;
+      if (res) {
+        const ok = res.midi === steps[i].midi;
+        heard.textContent = ok ? `Escucho ${sharpName(res.midi)}: es la nota que buscas.` : `Escucho ${sharpName(res.midi)} ${res.cents > 0 ? '+' : ''}${res.cents} cents · buscas ${sharpName(steps[i].midi)}`;
+        noteEl.textContent = sharpName(res.midi); noteEl.className = `ex-note ${ok ? 'ok' : ''}`;
+      }
       const m = st.push(res);
       if (m != null && m === steps[i].midi) advance();
     });
@@ -202,6 +212,8 @@ function runListen(el, ex) {
   };
   el.querySelector('.b-hear').onclick = () => { const c = steps[i]; if (c) playNote(c.midi); };
   el.querySelector('.b-skip').onclick = () => advance();
+  // Si el permiso de micrófono ya está dado, empieza a escuchar sola (sin soltar la guitarra).
+  navigator.permissions?.query({ name: 'microphone' }).then(p => { if (p.state === 'granted' && settings.autoMic !== false && el.isConnected) el.querySelector('.b-mic:not([disabled])')?.click(); }).catch(() => {});
   const cm = el.querySelector('.c-metro');
   if (cm) cm.onchange = () => { metro.bpm = ex.bpm; if (cm.checked) metro.start(); else metro.stop(); };
   render();
